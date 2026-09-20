@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
   Key,
@@ -9,7 +9,13 @@ import {
   Layers,
   Wifi,
   WifiOff,
-  AlertCircle
+  AlertCircle,
+  Settings,
+  LayoutGrid,
+  Table as TableIcon,
+  Menu,
+  X,
+  Sparkles
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -20,14 +26,40 @@ import type {
 } from './types/market';
 import './App.css';
 
-const isViteDev = window.location.port === '5173';
-const API_BASE = isViteDev ? 'http://127.0.0.1:8000' : window.location.origin;
-const WS_PROTO = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-const WS_HOST = isViteDev ? '127.0.0.1:8000' : window.location.host;
-const WS_URL = `${WS_PROTO}//${WS_HOST}/ws`;
+// Dynamic endpoint resolution (supports Vercel, custom backend URL, or local)
+const getEndpoints = () => {
+  const customUrl = localStorage.getItem('backend_url') || (import.meta as any).env?.VITE_BACKEND_URL;
+  if (customUrl && customUrl.trim()) {
+    const cleanUrl = customUrl.trim().replace(/\/+$/, '');
+    const isHttps = cleanUrl.startsWith('https://');
+    const host = cleanUrl.replace(/^https?:\/\//, '');
+    return {
+      apiBase: cleanUrl,
+      wsUrl: `${isHttps ? 'wss:' : 'ws:'}//${host}/ws`,
+      isCustom: true,
+    };
+  }
+
+  const isViteDev = window.location.port === '5173';
+  const apiBase = isViteDev ? 'http://127.0.0.1:8000' : window.location.origin;
+  const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsHost = isViteDev ? '127.0.0.1:8000' : window.location.host;
+  const wsUrl = `${wsProto}//${wsHost}/ws`;
+
+  return { apiBase, wsUrl, isCustom: false };
+};
 
 export const App: React.FC = () => {
-  // Market data state (original live Upstox ticks only)
+  const [endpoints, setEndpoints] = useState(getEndpoints);
+
+  // Responsive state
+  const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
+  const [viewMode, setViewMode] = useState<'card' | 'table'>(() => (window.innerWidth < 768 ? 'card' : 'table'));
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
+
+  // Market data state
   const [snapshots, setSnapshots] = useState<Map<string, MarketSnapshot>>(new Map());
   const [status, setStatus] = useState<StreamerStatus>({
     is_connected: false,
@@ -45,14 +77,70 @@ export const App: React.FC = () => {
   const [tokenInput, setTokenInput] = useState<string>(() => localStorage.getItem('upstox_token') || '');
   const [isSubmittingToken, setIsSubmittingToken] = useState<boolean>(false);
   const [tokenFeedback, setTokenFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [expandedCardKey, setExpandedCardKey] = useState<string | null>(null);
 
-  // Flash tracking for live price updates
+  // Flash tracking for price updates
   const [flashMap, setFlashMap] = useState<Map<string, 'flash-up' | 'flash-down'>>(new Map());
   const flashTimeoutRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // WebSocket reference
   const wsRef = useRef<WebSocket | null>(null);
   const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const autoConnectAttemptedRef = useRef<boolean>(false);
+
+  // Track window resizing for mobile breakpoint
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Connect to live Upstox with token
+  const handleConnectUpstox = useCallback(async (tokenToUse?: string) => {
+    const token = (tokenToUse !== undefined ? tokenToUse : tokenInput).trim();
+    if (!token) {
+      setTokenFeedback({ type: 'error', text: 'Please enter a valid Upstox Access Token.' });
+      return;
+    }
+
+    setIsSubmittingToken(true);
+    setTokenFeedback(null);
+    try {
+      localStorage.setItem('upstox_token', token);
+      const res = await fetch(`${endpoints.apiBase}/api/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ access_token: token, mode: 'full' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status !== 'error') {
+        setTokenFeedback({ type: 'success', text: 'Connected to Upstox WebSocket Feed!' });
+        const sRes = await fetch(`${endpoints.apiBase}/api/status`);
+        setStatus(await sRes.json());
+      } else {
+        setTokenFeedback({ type: 'error', text: data.detail || data.message || 'Failed to connect to Upstox.' });
+      }
+    } catch (err: any) {
+      setTokenFeedback({ type: 'error', text: err.message || 'Unable to reach backend server.' });
+    } finally {
+      setIsSubmittingToken(false);
+    }
+  }, [tokenInput, endpoints.apiBase]);
+
+  // Disconnect Upstox
+  const handleDisconnectUpstox = async () => {
+    try {
+      await fetch(`${endpoints.apiBase}/api/disconnect`, { method: 'POST' });
+      const res = await fetch(`${endpoints.apiBase}/api/status`);
+      setStatus(await res.json());
+      setTokenFeedback({ type: 'success', text: 'Disconnected from Upstox.' });
+    } catch (err) {
+      console.error('Error disconnecting:', err);
+    }
+  };
 
   // Initialize and connect WebSocket
   useEffect(() => {
@@ -60,11 +148,18 @@ export const App: React.FC = () => {
 
     const connectWebSocket = () => {
       try {
-        const ws = new WebSocket(WS_URL);
+        const ws = new WebSocket(endpoints.wsUrl);
         wsRef.current = ws;
 
         ws.onopen = () => {
           setWsConnected(true);
+
+          // Zero-Click Auto-Connect: if token is saved and not already connected, connect automatically!
+          const savedToken = localStorage.getItem('upstox_token') || '';
+          if (savedToken.trim() && !autoConnectAttemptedRef.current) {
+            autoConnectAttemptedRef.current = true;
+            handleConnectUpstox(savedToken);
+          }
         };
 
         ws.onmessage = (event) => {
@@ -141,63 +236,34 @@ export const App: React.FC = () => {
       clearTimeout(reconnectTimeout);
       if (wsRef.current) wsRef.current.close();
     };
-  }, []);
+  }, [endpoints.wsUrl, handleConnectUpstox]);
 
   // Fetch status periodically
   useEffect(() => {
     const fetchStatus = async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/status`);
+        const res = await fetch(`${endpoints.apiBase}/api/status`);
         const data = await res.json();
         setStatus(data);
       } catch {
         // ignore
       }
     };
-    const timer = setInterval(fetchStatus, 3000);
+    const timer = setInterval(fetchStatus, 3500);
     return () => clearInterval(timer);
-  }, []);
+  }, [endpoints.apiBase]);
 
-  // Connect to live Upstox with access token
-  const handleConnectUpstox = async () => {
-    const token = tokenInput.trim();
-    if (!token) {
-      setTokenFeedback({ type: 'error', text: 'Please enter a valid Upstox Access Token.' });
-      return;
+  // Save backend URL setting
+  const handleSaveBackendUrl = () => {
+    const url = customBackendInput.trim();
+    if (url) {
+      localStorage.setItem('backend_url', url);
+    } else {
+      localStorage.removeItem('backend_url');
     }
-    setIsSubmittingToken(true);
-    setTokenFeedback(null);
-    try {
-      localStorage.setItem('upstox_token', token);
-      const res = await fetch(`${API_BASE}/api/connect`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access_token: token, mode: 'full' }),
-      });
-      const data = await res.json();
-      if (res.ok && data.status !== 'error') {
-        setTokenFeedback({ type: 'success', text: 'Connected to Upstox WebSocket Feed!' });
-        const sRes = await fetch(`${API_BASE}/api/status`);
-        setStatus(await sRes.json());
-      } else {
-        setTokenFeedback({ type: 'error', text: data.detail || data.message || 'Failed to connect to Upstox.' });
-      }
-    } catch (err: any) {
-      setTokenFeedback({ type: 'error', text: err.message || 'Server error occurred.' });
-    } finally {
-      setIsSubmittingToken(false);
-    }
-  };
-
-  const handleDisconnectUpstox = async () => {
-    try {
-      await fetch(`${API_BASE}/api/disconnect`, { method: 'POST' });
-      const res = await fetch(`${API_BASE}/api/status`);
-      setStatus(await res.json());
-      setTokenFeedback({ type: 'success', text: 'Disconnected from Upstox.' });
-    } catch (err) {
-      console.error('Error disconnecting:', err);
-    }
+    setEndpoints(getEndpoints());
+    setShowSettingsModal(false);
+    autoConnectAttemptedRef.current = false;
   };
 
   // Handle column sorting
@@ -243,7 +309,7 @@ export const App: React.FC = () => {
     return { gainers, losers, totalVol, activeTicks, topGainer, topLoser };
   }, [snapshotList]);
 
-  // Filtered and sorted instruments (ALL 831 displayed in one single view, no pages)
+  // Filtered and sorted instruments (ALL 831 loaded in continuous view)
   const displayedList = useMemo(() => {
     let list = snapshotList;
 
@@ -301,93 +367,190 @@ export const App: React.FC = () => {
     return d.toLocaleTimeString('en-IN', { hour12: false });
   };
 
+  const hasSavedToken = Boolean(localStorage.getItem('upstox_token'));
+
   return (
     <div className="terminal-container">
       {/* Top Header */}
       <header className="terminal-header">
         <div className="header-left">
           <div className="brand-logo">
-            <BarChart3 className="text-cyan" size={24} />
+            <BarChart3 className="text-cyan" size={22} />
             <div>
-              <div className="brand-title">UPSTOX LIVE WEBSOCKET TERMINAL</div>
-              <div className="brand-subtitle">Real Continuous Stream &bull; C++ Engine &bull; All 831 Instruments</div>
+              <div className="brand-title">UPSTOX LIVE TERMINAL</div>
+              <div className="brand-subtitle">NSE 831 &bull; C++ Core &bull; Zero-Click Auto-Connect</div>
             </div>
           </div>
 
-          {/* Connection Status Pill */}
-          <div className="status-badges">
+          {/* Connection Status Badges */}
+          <div className="status-badges hide-on-tiny">
             <div className={`status-pill ${status.is_connected ? 'pill-connected' : 'pill-disconnected'}`}>
               <span className="pulsing-dot"></span>
-              {status.is_connected ? 'UPSTOX WEBSOCKET LIVE' : 'AWAITING UPSTOX CONNECTION'}
+              {status.is_connected ? 'UPSTOX LIVE' : 'AWAITING CONNECTION'}
             </div>
 
             <div className="metric-pill">
-              {wsConnected ? <Wifi size={14} className="text-green" /> : <WifiOff size={14} className="text-red" />}
-              <span>{wsConnected ? 'Backend WS Online' : 'WS Reconnecting'}</span>
+              {wsConnected ? <Wifi size={13} className="text-green" /> : <WifiOff size={13} className="text-red" />}
+              <span>{wsConnected ? 'Backend WS' : 'Offline'}</span>
             </div>
 
-            <div className="metric-pill">
-              <Zap size={14} className="text-yellow" />
+            <div className="metric-pill hide-on-mobile">
+              <Zap size={13} className="text-yellow" />
               <span><strong>{status.ticks_per_sec.toLocaleString()}</strong> ticks/s</span>
             </div>
 
-            <div className="metric-pill">
-              <Layers size={14} className="text-purple" />
-              <span><strong>{displayedList.length}</strong> / 831 Instruments (Continuous View)</span>
+            <div className="metric-pill hide-on-mobile">
+              <Layers size={13} className="text-purple" />
+              <span><strong>{displayedList.length}</strong> / 831</span>
             </div>
           </div>
         </div>
 
-        {/* Quick Access Token Connector */}
-        <div className="header-actions token-connector">
-          <div className="token-input-wrapper">
-            <Key size={14} className="text-muted input-icon" />
-            <input
-              type="text"
-              placeholder="Paste Upstox Access Token (eyJhbGci...)"
-              value={tokenInput}
-              onChange={(e) => {
-                setTokenInput(e.target.value);
-                setTokenFeedback(null);
-              }}
-              className={`header-token-input ${tokenInput && !tokenInput.trim().startsWith('eyJ') ? 'input-warning' : ''}`}
-            />
+        {/* Header Right Actions */}
+        <div className="header-actions">
+          {/* View Mode Switcher (Card vs Table) */}
+          <div className="view-mode-toggle">
+            <button
+              className={`mode-btn ${viewMode === 'card' ? 'active' : ''}`}
+              onClick={() => setViewMode('card')}
+              title="Mobile Card View"
+            >
+              <LayoutGrid size={15} />
+              <span className="btn-label">Cards</span>
+            </button>
+            <button
+              className={`mode-btn ${viewMode === 'table' ? 'active' : ''}`}
+              onClick={() => setViewMode('table')}
+              title="Continuous Table View"
+            >
+              <TableIcon size={15} />
+              <span className="btn-label">Table</span>
+            </button>
           </div>
 
-          {status.is_connected ? (
-            <button className="btn btn-danger" onClick={handleDisconnectUpstox}>
-              Disconnect
-            </button>
-          ) : (
-            <button
-              className="btn btn-primary"
-              disabled={isSubmittingToken || !tokenInput.trim()}
-              onClick={handleConnectUpstox}
-            >
-              {isSubmittingToken ? 'Connecting...' : 'Connect Live'}
-            </button>
-          )}
+          {/* Desktop Token Connector (hidden on mobile, inside drawer on mobile) */}
+          <div className="token-connector hide-on-mobile">
+            <div className="token-input-wrapper">
+              <Key size={13} className="text-muted input-icon" />
+              <input
+                type="text"
+                placeholder="Paste Access Token (eyJ...)"
+                value={tokenInput}
+                onChange={(e) => {
+                  setTokenInput(e.target.value);
+                  setTokenFeedback(null);
+                }}
+                className={`header-token-input ${tokenInput && !tokenInput.trim().startsWith('eyJ') ? 'input-warning' : ''}`}
+              />
+            </div>
+
+            {status.is_connected ? (
+              <button className="btn btn-danger" onClick={handleDisconnectUpstox}>
+                Disconnect
+              </button>
+            ) : (
+              <button
+                className="btn btn-primary"
+                disabled={isSubmittingToken || !tokenInput.trim()}
+                onClick={() => handleConnectUpstox()}
+              >
+                {isSubmittingToken ? 'Connecting...' : hasSavedToken ? 'Reconnect' : 'Connect Live'}
+              </button>
+            )}
+          </div>
+
+          {/* Settings Button (Configure backend for Vercel/tunnel) */}
+          <button
+            className="icon-btn"
+            onClick={() => setShowSettingsModal(true)}
+            title="Configure Backend Server URL (Vercel deployment)"
+          >
+            <Settings size={17} />
+          </button>
+
+          {/* Mobile Menu Hamburger */}
+          <button
+            className="icon-btn mobile-menu-btn show-on-mobile"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle Menu"
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
       </header>
 
-      {/* Real-time Token Format Hint */}
+      {/* Mobile Collapsible Header Drawer */}
+      {mobileMenuOpen && (
+        <div className="mobile-drawer">
+          <div className="mobile-drawer-section">
+            <div className="drawer-label">Upstox Daily Access Token</div>
+            <div className="token-input-wrapper">
+              <Key size={14} className="text-muted input-icon" />
+              <input
+                type="text"
+                placeholder="Paste token (starts with eyJ...)"
+                value={tokenInput}
+                onChange={(e) => {
+                  setTokenInput(e.target.value);
+                  setTokenFeedback(null);
+                }}
+                className={`header-token-input full-width ${tokenInput && !tokenInput.trim().startsWith('eyJ') ? 'input-warning' : ''}`}
+              />
+            </div>
+
+            <div className="drawer-buttons">
+              {status.is_connected ? (
+                <button
+                  className="btn btn-danger full-width"
+                  onClick={() => {
+                    handleDisconnectUpstox();
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  Disconnect Upstox
+                </button>
+              ) : (
+                <button
+                  className="btn btn-primary full-width"
+                  disabled={isSubmittingToken || !tokenInput.trim()}
+                  onClick={() => {
+                    handleConnectUpstox();
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  {isSubmittingToken ? 'Connecting...' : 'Connect Live Feed'}
+                </button>
+              )}
+            </div>
+
+            <div className="auto-connect-hint">
+              <Sparkles size={13} className="text-cyan" />
+              <span>Token is saved locally. Auto-connects on page load!</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Real-time Token Format Warning */}
       {tokenInput.trim() && !tokenInput.trim().startsWith('eyJ') && !status.is_connected && (
         <div className="key-warning-bar">
           <span>
-            ⚠️ <strong>Input Notice:</strong> The key you entered looks like an Upstox API Key / Client ID (UUID).
-            The WebSocket feed requires a <strong>daily OAuth Access Token</strong> (a long JWT token starting with <code>eyJ...</code>).
-            Generate today&apos;s Access Token from the <a href="https://account.upstox.com/developer/apps" target="_blank" rel="noreferrer">Upstox Developer Portal</a>.
+            ⚠️ <strong>Input Notice:</strong> You entered an API Key (UUID). The WebSocket feed strictly requires an
+            <strong> OAuth Access Token</strong> (starts with <code>eyJ...</code>). Generate it from the{' '}
+            <a href="https://account.upstox.com/developer/apps" target="_blank" rel="noreferrer">Upstox Developer Portal</a>.
           </span>
         </div>
       )}
 
-      {/* Notification Banner when disconnected */}
+      {/* Auto-Connect Status Notification Banner */}
       {!status.is_connected && (
         <div className="alert-strip">
           <div className="flex-center gap-2">
-            <AlertCircle size={16} className="text-yellow" />
+            <AlertCircle size={15} className="text-yellow shrink-0" />
             <span>
-              <strong>Upstox WebSocket Disconnected:</strong> Paste your daily Upstox Access Token in the box above and click <strong>Connect Live</strong> (or configure <code>UPSTOX_ACCESS_TOKEN</code> in <code>.env</code>).
+              {hasSavedToken
+                ? '⚡ Zero-Click Auto-Connect: Attempting background connection with saved token...'
+                : 'Upstox Disconnected: Paste your daily Access Token (eyJ...) to stream live ticks.'}
             </span>
           </div>
           {tokenFeedback && (
@@ -398,12 +561,12 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Stats Strip */}
+      {/* Responsive KPI Strip (Swipeable on Mobile) */}
       <section className="kpi-strip">
         <div className="kpi-card">
           <div className="kpi-label">Market Feed</div>
-          <div className="kpi-value text-cyan">NSE EQ Upstox Feed</div>
-          <div className="kpi-sub">{status.total_ticks.toLocaleString()} Total Live Ticks Ingested</div>
+          <div className="kpi-value text-cyan">NSE EQ Upstox</div>
+          <div className="kpi-sub">{status.total_ticks.toLocaleString()} Live Ticks</div>
         </div>
 
         <div className="kpi-card">
@@ -413,7 +576,7 @@ export const App: React.FC = () => {
             <span className="text-muted">/</span>
             <span className="text-red">▼ {stats.losers}</span>
           </div>
-          <div className="kpi-sub">Advances / Declines</div>
+          <div className="kpi-sub">Advance / Decline</div>
         </div>
 
         <div className="kpi-card">
@@ -422,7 +585,7 @@ export const App: React.FC = () => {
             {stats.topGainer ? `${stats.topGainer.symbol} +${stats.topGainer.change_pct.toFixed(2)}%` : '--'}
           </div>
           <div className="kpi-sub">
-            {stats.topGainer ? `₹${formatINR(stats.topGainer.ltp)}` : 'Awaiting live trade'}
+            {stats.topGainer ? `₹${formatINR(stats.topGainer.ltp)}` : 'Awaiting trade'}
           </div>
         </div>
 
@@ -432,24 +595,24 @@ export const App: React.FC = () => {
             {stats.topLoser ? `${stats.topLoser.symbol} ${stats.topLoser.change_pct.toFixed(2)}%` : '--'}
           </div>
           <div className="kpi-sub">
-            {stats.topLoser ? `₹${formatINR(stats.topLoser.ltp)}` : 'Awaiting live trade'}
+            {stats.topLoser ? `₹${formatINR(stats.topLoser.ltp)}` : 'Awaiting trade'}
           </div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-label">Cumulative Volume</div>
+          <div className="kpi-label">Volume</div>
           <div className="kpi-value text-yellow">{formatVolume(stats.totalVol)}</div>
-          <div className="kpi-sub">{stats.activeTicks} Instruments Ticking</div>
+          <div className="kpi-sub">{stats.activeTicks} Active Ticks</div>
         </div>
       </section>
 
-      {/* Search & Filter Bar */}
+      {/* Controls Bar: Search & Category Chips */}
       <section className="controls-bar">
         <div className="search-box">
-          <Search size={16} className="text-muted" />
+          <Search size={15} className="text-muted shrink-0" />
           <input
             type="text"
-            placeholder="Search all 831 instruments (e.g. RELIANCE, HDFCBANK, INF204...)"
+            placeholder="Search 831 instruments (e.g. RELIANCE, HDFCBANK)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -463,7 +626,7 @@ export const App: React.FC = () => {
             className={`tab-btn ${category === 'ALL' ? 'active' : ''}`}
             onClick={() => setCategory('ALL')}
           >
-            All Instruments ({snapshotList.length})
+            All ({snapshotList.length})
           </button>
           <button
             className={`tab-btn ${category === 'GAINERS' ? 'active' : ''}`}
@@ -481,173 +644,297 @@ export const App: React.FC = () => {
             className={`tab-btn ${category === 'ACTIVE' ? 'active' : ''}`}
             onClick={() => setCategory('ACTIVE')}
           >
-            Active Ticks ({stats.activeTicks})
+            Active ({stats.activeTicks})
           </button>
-        </div>
-
-        <div className="continuous-badge">
-          <span>Continuous View (No Pagination &bull; All 831 Loaded)</span>
         </div>
       </section>
 
-      {/* Continuous Live Market Table - All 831 in one view */}
-      <main className="table-wrapper">
-        <table className="market-table">
-          <thead>
-            <tr>
-              <th onClick={() => handleSort('symbol')} className="sortable">
-                <div className="th-content">
-                  Symbol {sortField === 'symbol' && (sortDirection === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-                </div>
-              </th>
-              <th>Instrument Key</th>
-              <th onClick={() => handleSort('ltp')} className="sortable text-right">
-                <div className="th-content justify-end">
-                  LTP (₹) {sortField === 'ltp' && (sortDirection === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-                </div>
-              </th>
-              <th onClick={() => handleSort('change')} className="sortable text-right">
-                <div className="th-content justify-end">
-                  Change (₹) {sortField === 'change' && (sortDirection === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-                </div>
-              </th>
-              <th onClick={() => handleSort('change_pct')} className="sortable text-right">
-                <div className="th-content justify-end">
-                  % Change {sortField === 'change_pct' && (sortDirection === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-                </div>
-              </th>
-              <th onClick={() => handleSort('open')} className="sortable text-right">
-                <div className="th-content justify-end">Open (₹)</div>
-              </th>
-              <th onClick={() => handleSort('high')} className="sortable text-right">
-                <div className="th-content justify-end">High (₹)</div>
-              </th>
-              <th onClick={() => handleSort('low')} className="sortable text-right">
-                <div className="th-content justify-end">Low (₹)</div>
-              </th>
-              <th onClick={() => handleSort('close')} className="sortable text-right">
-                <div className="th-content justify-end">Close (₹)</div>
-              </th>
-              <th onClick={() => handleSort('volume')} className="sortable text-right">
-                <div className="th-content justify-end">
-                  Volume {sortField === 'volume' && (sortDirection === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-                </div>
-              </th>
-              <th className="text-right">Bid / Ask</th>
-              <th onClick={() => handleSort('last_trade_time')} className="sortable text-center">
-                <div className="th-content justify-center">Last Update</div>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+      {/* Main Content: Mobile Card View OR Continuous Table View */}
+      <main className="content-container">
+        {viewMode === 'card' ? (
+          /* ==========================================
+             MOBILE CARD / WATCHLIST VIEW
+             ========================================== */
+          <div className="cards-grid">
             {displayedList.length === 0 ? (
-              <tr>
-                <td colSpan={12} className="empty-state">
-                  No instruments matching &quot;{searchQuery}&quot;
-                </td>
-              </tr>
+              <div className="empty-state">No instruments matching &quot;{searchQuery}&quot;</div>
             ) : (
               displayedList.map((item) => {
                 const flash = flashMap.get(item.instrument_key) || '';
                 const isPositive = item.change > 0;
                 const isNegative = item.change < 0;
                 const changeClass = isPositive ? 'text-green' : isNegative ? 'text-red' : 'text-neutral';
+                const isExpanded = expandedCardKey === item.instrument_key;
 
                 return (
-                  <tr key={item.instrument_key} className="table-row">
-                    {/* Symbol */}
-                    <td className="cell-symbol">
-                      <span className="symbol-name">{item.symbol}</span>
-                      <span className="badge-nse">NSE</span>
-                    </td>
+                  <div
+                    key={item.instrument_key}
+                    className={`mobile-card ${isExpanded ? 'card-expanded' : ''}`}
+                    onClick={() => setExpandedCardKey(isExpanded ? null : item.instrument_key)}
+                  >
+                    {/* Main Row: Symbol & Price */}
+                    <div className="card-main-row">
+                      <div className="card-left">
+                        <div className="card-symbol-wrapper">
+                          <span className="card-symbol">{item.symbol}</span>
+                          <span className="badge-nse">NSE</span>
+                        </div>
+                        <div className="card-key">{item.instrument_key.split('|')[1] || item.instrument_key}</div>
+                      </div>
 
-                    {/* Instrument Key */}
-                    <td className="cell-key">
-                      <code>{item.instrument_key}</code>
-                    </td>
+                      <div className="card-right">
+                        <div className={`card-ltp ${flash}`}>
+                          <strong>{item.ltp > 0 ? `₹${formatINR(item.ltp)}` : '-'}</strong>
+                        </div>
+                        <div className="card-change-row">
+                          <span className={`card-change ${changeClass}`}>
+                            {item.ltp > 0 ? (isPositive ? `+${formatINR(item.change)}` : formatINR(item.change)) : '-'}
+                          </span>
+                          <span className={`badge-pct ${isPositive ? 'badge-pct-green' : isNegative ? 'badge-pct-red' : 'badge-pct-neutral'}`}>
+                            {item.ltp > 0 ? (isPositive ? `+${item.change_pct.toFixed(2)}%` : `${item.change_pct.toFixed(2)}%`) : '-'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
 
-                    {/* LTP */}
-                    <td className={`cell-number cell-ltp ${flash}`}>
-                      <strong>{item.ltp > 0 ? `₹${formatINR(item.ltp)}` : '-'}</strong>
-                    </td>
-
-                    {/* Change */}
-                    <td className={`cell-number ${changeClass}`}>
-                      {item.ltp > 0
-                        ? isPositive
-                          ? `+${formatINR(item.change)}`
-                          : formatINR(item.change)
-                        : '-'}
-                    </td>
-
-                    {/* % Change */}
-                    <td className="cell-number">
-                      {item.ltp > 0 ? (
-                        <span className={`badge-pct ${isPositive ? 'badge-pct-green' : isNegative ? 'badge-pct-red' : 'badge-pct-neutral'}`}>
-                          {isPositive ? `+${item.change_pct.toFixed(2)}%` : `${item.change_pct.toFixed(2)}%`}
-                        </span>
-                      ) : (
-                        <span className="badge-pct badge-pct-neutral">-</span>
-                      )}
-                    </td>
-
-                    {/* Open */}
-                    <td className="cell-number text-muted">
-                      {item.open > 0 ? `₹${formatINR(item.open)}` : '-'}
-                    </td>
-
-                    {/* High */}
-                    <td className="cell-number text-green-dim">
-                      {item.high > 0 ? `₹${formatINR(item.high)}` : '-'}
-                    </td>
-
-                    {/* Low */}
-                    <td className="cell-number text-red-dim">
-                      {item.low > 0 ? `₹${formatINR(item.low)}` : '-'}
-                    </td>
-
-                    {/* Close */}
-                    <td className="cell-number text-muted">
-                      {item.prev_close > 0 ? `₹${formatINR(item.prev_close)}` : item.close > 0 ? `₹${formatINR(item.close)}` : '-'}
-                    </td>
-
-                    {/* Volume */}
-                    <td className="cell-number font-mono">{formatVolume(item.volume)}</td>
-
-                    {/* Bid / Ask */}
-                    <td className="cell-number cell-depth">
-                      {item.bid_price > 0 || item.ask_price > 0 ? (
-                        <>
-                          <span className="text-green-dim">{formatINR(item.bid_price)}</span>
-                          <span className="text-muted"> / </span>
-                          <span className="text-red-dim">{formatINR(item.ask_price)}</span>
-                        </>
-                      ) : (
-                        <span className="text-muted">-</span>
-                      )}
-                    </td>
-
-                    {/* Last Update */}
-                    <td className="cell-center text-muted font-mono text-xs">
-                      {item.last_trade_time > 0 ? formatTime(item.last_trade_time) : '--:--:--'}
-                    </td>
-                  </tr>
+                    {/* Accordion Detail Drawer on Tap */}
+                    {isExpanded && (
+                      <div className="card-detail-drawer" onClick={(e) => e.stopPropagation()}>
+                        <div className="drawer-grid">
+                          <div className="detail-item">
+                            <span className="detail-lbl">Open</span>
+                            <span className="detail-val">₹{formatINR(item.open)}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-lbl">High</span>
+                            <span className="detail-val text-green-dim">₹{formatINR(item.high)}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-lbl">Low</span>
+                            <span className="detail-val text-red-dim">₹{formatINR(item.low)}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-lbl">Close</span>
+                            <span className="detail-val">₹{formatINR(item.prev_close || item.close)}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-lbl">Volume</span>
+                            <span className="detail-val font-mono">{formatVolume(item.volume)}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-lbl">Bid / Ask</span>
+                            <span className="detail-val font-mono text-xs">
+                              {item.bid_price > 0 ? `${formatINR(item.bid_price)} / ${formatINR(item.ask_price)}` : '-'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="drawer-footer">
+                          <span className="text-muted text-xs">Key: {item.instrument_key}</span>
+                          <span className="text-muted text-xs font-mono">Updated: {formatTime(item.last_trade_time)}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })
             )}
-          </tbody>
-        </table>
+          </div>
+        ) : (
+          /* ==========================================
+             CONTINUOUS TABLE VIEW (All 831 Columns)
+             ========================================== */
+          <div className="table-wrapper">
+            <table className="market-table">
+              <thead>
+                <tr>
+                  <th onClick={() => handleSort('symbol')} className="sortable">
+                    <div className="th-content">
+                      Symbol {sortField === 'symbol' && (sortDirection === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
+                    </div>
+                  </th>
+                  <th>Instrument Key</th>
+                  <th onClick={() => handleSort('ltp')} className="sortable text-right">
+                    <div className="th-content justify-end">
+                      LTP (₹) {sortField === 'ltp' && (sortDirection === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
+                    </div>
+                  </th>
+                  <th onClick={() => handleSort('change')} className="sortable text-right">
+                    <div className="th-content justify-end">
+                      Change (₹) {sortField === 'change' && (sortDirection === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
+                    </div>
+                  </th>
+                  <th onClick={() => handleSort('change_pct')} className="sortable text-right">
+                    <div className="th-content justify-end">
+                      % Change {sortField === 'change_pct' && (sortDirection === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
+                    </div>
+                  </th>
+                  <th onClick={() => handleSort('open')} className="sortable text-right">
+                    <div className="th-content justify-end">Open (₹)</div>
+                  </th>
+                  <th onClick={() => handleSort('high')} className="sortable text-right">
+                    <div className="th-content justify-end">High (₹)</div>
+                  </th>
+                  <th onClick={() => handleSort('low')} className="sortable text-right">
+                    <div className="th-content justify-end">Low (₹)</div>
+                  </th>
+                  <th onClick={() => handleSort('close')} className="sortable text-right">
+                    <div className="th-content justify-end">Close (₹)</div>
+                  </th>
+                  <th onClick={() => handleSort('volume')} className="sortable text-right">
+                    <div className="th-content justify-end">
+                      Volume {sortField === 'volume' && (sortDirection === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
+                    </div>
+                  </th>
+                  <th className="text-right">Bid / Ask</th>
+                  <th onClick={() => handleSort('last_trade_time')} className="sortable text-center">
+                    <div className="th-content justify-center">Last Update</div>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {displayedList.length === 0 ? (
+                  <tr>
+                    <td colSpan={12} className="empty-state">No instruments matching &quot;{searchQuery}&quot;</td>
+                  </tr>
+                ) : (
+                  displayedList.map((item) => {
+                    const flash = flashMap.get(item.instrument_key) || '';
+                    const isPositive = item.change > 0;
+                    const isNegative = item.change < 0;
+                    const changeClass = isPositive ? 'text-green' : isNegative ? 'text-red' : 'text-neutral';
+
+                    return (
+                      <tr key={item.instrument_key} className="table-row">
+                        <td className="cell-symbol">
+                          <span className="symbol-name">{item.symbol}</span>
+                          <span className="badge-nse">NSE</span>
+                        </td>
+                        <td className="cell-key">
+                          <code>{item.instrument_key}</code>
+                        </td>
+                        <td className={`cell-number cell-ltp ${flash}`}>
+                          <strong>{item.ltp > 0 ? `₹${formatINR(item.ltp)}` : '-'}</strong>
+                        </td>
+                        <td className={`cell-number ${changeClass}`}>
+                          {item.ltp > 0 ? (isPositive ? `+${formatINR(item.change)}` : formatINR(item.change)) : '-'}
+                        </td>
+                        <td className="cell-number">
+                          {item.ltp > 0 ? (
+                            <span className={`badge-pct ${isPositive ? 'badge-pct-green' : isNegative ? 'badge-pct-red' : 'badge-pct-neutral'}`}>
+                              {isPositive ? `+${item.change_pct.toFixed(2)}%` : `${item.change_pct.toFixed(2)}%`}
+                            </span>
+                          ) : (
+                            <span className="badge-pct badge-pct-neutral">-</span>
+                          )}
+                        </td>
+                        <td className="cell-number text-muted">{item.open > 0 ? `₹${formatINR(item.open)}` : '-'}</td>
+                        <td className="cell-number text-green-dim">{item.high > 0 ? `₹${formatINR(item.high)}` : '-'}</td>
+                        <td className="cell-number text-red-dim">{item.low > 0 ? `₹${formatINR(item.low)}` : '-'}</td>
+                        <td className="cell-number text-muted">
+                          {item.prev_close > 0 ? `₹${formatINR(item.prev_close)}` : item.close > 0 ? `₹${formatINR(item.close)}` : '-'}
+                        </td>
+                        <td className="cell-number font-mono">{formatVolume(item.volume)}</td>
+                        <td className="cell-number cell-depth">
+                          {item.bid_price > 0 || item.ask_price > 0 ? (
+                            <>
+                              <span className="text-green-dim">{formatINR(item.bid_price)}</span>
+                              <span className="text-muted"> / </span>
+                              <span className="text-red-dim">{formatINR(item.ask_price)}</span>
+                            </>
+                          ) : (
+                            <span className="text-muted">-</span>
+                          )}
+                        </td>
+                        <td className="cell-center text-muted font-mono text-xs">
+                          {item.last_trade_time > 0 ? formatTime(item.last_trade_time) : '--:--:--'}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
 
-      {/* Compact Status Bar Footer */}
+      {/* Terminal Footer */}
       <footer className="terminal-footer">
-        <div className="text-muted text-sm">
-          Showing all <strong>{displayedList.length}</strong> instruments in continuous view
+        <div className="text-muted text-xs">
+          Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
         </div>
         <div className="flex-center gap-2 text-xs text-muted">
-          <span>Upstox Market Data Feed v3 &bull; Protobuf Binary &bull; C++ Acceleration Engine</span>
+          <span>{endpoints.isCustom ? 'Custom Remote Backend' : 'Direct WS Feed'}</span>
+          <span>&bull; {isMobile ? 'Mobile' : 'Desktop'}</span>
         </div>
       </footer>
+
+      {/* Backend Settings Modal for Vercel Deployment */}
+      {showSettingsModal && (
+        <div className="modal-backdrop" onClick={() => setShowSettingsModal(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="flex-center gap-2">
+                <Settings size={18} className="text-cyan" />
+                <h3>Backend Server Settings (Vercel)</h3>
+              </div>
+              <button className="btn-close" onClick={() => setShowSettingsModal(false)}>×</button>
+            </div>
+
+            <div className="modal-body">
+              <p className="modal-desc">
+                When you deploy this frontend to <strong>Vercel</strong>, enter the public URL of your running backend
+                server (e.g. Railway, Render, EC2, or an ngrok tunnel).
+              </p>
+
+              <div className="form-group">
+                <label>Backend API Server URL</label>
+                <input
+                  type="text"
+                  placeholder="e.g. https://my-backend.railway.app or http://127.0.0.1:8000"
+                  value={customBackendInput}
+                  onChange={(e) => setCustomBackendInput(e.target.value)}
+                  className="header-token-input full-width"
+                />
+                <div className="input-hint">
+                  Current active endpoint: <code>{endpoints.apiBase}</code>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label>Saved Upstox Access Token</label>
+                <input
+                  type="text"
+                  value={tokenInput}
+                  onChange={(e) => setTokenInput(e.target.value)}
+                  placeholder="eyJhbGciOiJSUzI1Ni..."
+                  className="header-token-input full-width"
+                />
+                <div className="input-hint">
+                  Saved in browser localStorage. Auto-connects on page load.
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  localStorage.removeItem('backend_url');
+                  setCustomBackendInput('');
+                  setEndpoints(getEndpoints());
+                  setShowSettingsModal(false);
+                }}
+              >
+                Reset to Default
+              </button>
+              <button className="btn btn-primary" onClick={handleSaveBackendUrl}>
+                Save & Reconnect
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
