@@ -24,6 +24,8 @@ import type {
   SortDirection,
   FilterCategory,
 } from './types/market';
+import rawInstruments from './data/instruments.json';
+import { directStreamer } from './services/upstoxDirect';
 import './App.css';
 
 // Dynamic endpoint resolution (supports Vercel, custom backend URL, or local)
@@ -49,8 +51,44 @@ const getEndpoints = () => {
   return { apiBase, wsUrl, isCustom: false };
 };
 
+// Pre-populate all 831 instruments from INSTRUMENTS.csv JSON
+const buildInitialSnapshots = (): Map<string, MarketSnapshot> => {
+  const map = new Map<string, MarketSnapshot>();
+  for (const inst of (rawInstruments as any[])) {
+    map.set(inst.instrument_key, {
+      instrument_key: inst.instrument_key,
+      symbol: inst.symbol,
+      ltp: 0,
+      prev_close: 0,
+      open: 0,
+      high: 0,
+      low: 0,
+      close: 0,
+      change: 0,
+      change_pct: 0,
+      volume: 0,
+      bid_price: 0,
+      ask_price: 0,
+      bid_qty: 0,
+      ask_qty: 0,
+      last_trade_time: 0,
+      update_count: 0,
+      price_direction: 0,
+    });
+  }
+  return map;
+};
+
 export const App: React.FC = () => {
   const [endpoints, setEndpoints] = useState(getEndpoints);
+
+  // Streaming mode: 'direct' (Browser -> Upstox WebSocket) or 'backend' (C++ DLL -> FastAPI)
+  const [streamMode, setStreamMode] = useState<'direct' | 'backend'>(() => {
+    const saved = localStorage.getItem('stream_mode');
+    if (saved === 'direct' || saved === 'backend') return saved;
+    // Direct mode is default (works natively on Vercel, mobile, and everywhere)
+    return 'direct';
+  });
 
   // Responsive state
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
@@ -59,15 +97,15 @@ export const App: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
 
-  // Market data state
-  const [snapshots, setSnapshots] = useState<Map<string, MarketSnapshot>>(new Map());
-  const [status, setStatus] = useState<StreamerStatus>({
+  // Market data state - initialized with all 831 instruments
+  const [snapshots, setSnapshots] = useState<Map<string, MarketSnapshot>>(buildInitialSnapshots);
+  const [status, setStatus] = useState<StreamerStatus>(() => ({
     is_connected: false,
-    has_token: false,
-    total_instruments: 0,
+    has_token: !!localStorage.getItem('upstox_token'),
+    total_instruments: rawInstruments.length,
     ticks_per_sec: 0,
     total_ticks: 0,
-  });
+  }));
 
   // UI state
   const [searchQuery, setSearchQuery] = useState('');
@@ -83,7 +121,7 @@ export const App: React.FC = () => {
   const [flashMap, setFlashMap] = useState<Map<string, 'flash-up' | 'flash-down'>>(new Map());
   const flashTimeoutRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  // WebSocket reference
+  // WebSocket reference for backend mode
   const wsRef = useRef<WebSocket | null>(null);
   const [wsConnected, setWsConnected] = useState<boolean>(false);
   const autoConnectAttemptedRef = useRef<boolean>(false);
@@ -98,6 +136,46 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Shared tick update processor with green/red flash animations
+  const handleBatchUpdates = useCallback((updates: MarketSnapshot[]) => {
+    if (!updates || updates.length === 0) return;
+
+    setSnapshots((prev) => {
+      const updated = new Map(prev);
+      const newFlashes = new Map(flashMap);
+
+      updates.forEach((item) => {
+        const old = updated.get(item.instrument_key);
+        if (old && old.ltp > 0 && item.ltp > 0 && item.ltp !== old.ltp) {
+          const flashClass = item.ltp > old.ltp ? 'flash-up' : 'flash-down';
+          newFlashes.set(item.instrument_key, flashClass);
+
+          const existingTimeout = flashTimeoutRef.current.get(item.instrument_key);
+          if (existingTimeout) clearTimeout(existingTimeout);
+
+          const to = setTimeout(() => {
+            setFlashMap((curr) => {
+              const c = new Map(curr);
+              c.delete(item.instrument_key);
+              return c;
+            });
+            flashTimeoutRef.current.delete(item.instrument_key);
+          }, 700);
+
+          flashTimeoutRef.current.set(item.instrument_key, to);
+        }
+
+        if (!item.symbol && old?.symbol) {
+          item.symbol = old.symbol;
+        }
+        updated.set(item.instrument_key, item);
+      });
+
+      setFlashMap(newFlashes);
+      return updated;
+    });
+  }, [flashMap]);
+
   // Connect to live Upstox with token
   const handleConnectUpstox = useCallback(async (tokenToUse?: string) => {
     const token = (tokenToUse !== undefined ? tokenToUse : tokenInput).trim();
@@ -108,42 +186,91 @@ export const App: React.FC = () => {
 
     setIsSubmittingToken(true);
     setTokenFeedback(null);
+
     try {
       localStorage.setItem('upstox_token', token);
-      const res = await fetch(`${endpoints.apiBase}/api/connect`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access_token: token, mode: 'full' }),
-      });
-      const data = await res.json();
-      if (res.ok && data.status !== 'error') {
-        setTokenFeedback({ type: 'success', text: 'Connected to Upstox WebSocket Feed!' });
-        const sRes = await fetch(`${endpoints.apiBase}/api/status`);
-        setStatus(await sRes.json());
+
+      if (streamMode === 'direct') {
+        const res = await directStreamer.connect(token, 'full');
+        if (res.status === 'success') {
+          setTokenFeedback({ type: 'success', text: 'Connected to Upstox Live WebSocket Feed!' });
+          setStatus(directStreamer.getStatus());
+        } else {
+          setTokenFeedback({ type: 'error', text: res.message });
+        }
       } else {
-        setTokenFeedback({ type: 'error', text: data.detail || data.message || 'Failed to connect to Upstox.' });
+        // Backend mode (C++ engine)
+        const res = await fetch(`${endpoints.apiBase}/api/connect`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token: token, mode: 'full' }),
+        });
+        const data = await res.json();
+        if (res.ok && data.status !== 'error') {
+          setTokenFeedback({ type: 'success', text: 'Connected to Upstox via C++ Engine Backend!' });
+          const sRes = await fetch(`${endpoints.apiBase}/api/status`);
+          setStatus(await sRes.json());
+        } else {
+          setTokenFeedback({ type: 'error', text: data.detail || data.message || 'Failed to connect to backend.' });
+        }
       }
     } catch (err: any) {
-      setTokenFeedback({ type: 'error', text: err.message || 'Unable to reach backend server.' });
+      setTokenFeedback({ type: 'error', text: err.message || 'Unable to establish connection.' });
     } finally {
       setIsSubmittingToken(false);
     }
-  }, [tokenInput, endpoints.apiBase]);
+  }, [tokenInput, streamMode, endpoints.apiBase]);
 
   // Disconnect Upstox
   const handleDisconnectUpstox = async () => {
-    try {
-      await fetch(`${endpoints.apiBase}/api/disconnect`, { method: 'POST' });
-      const res = await fetch(`${endpoints.apiBase}/api/status`);
-      setStatus(await res.json());
+    if (streamMode === 'direct') {
+      directStreamer.disconnect();
+      setStatus(directStreamer.getStatus());
       setTokenFeedback({ type: 'success', text: 'Disconnected from Upstox.' });
-    } catch (err) {
-      console.error('Error disconnecting:', err);
+    } else {
+      try {
+        await fetch(`${endpoints.apiBase}/api/disconnect`, { method: 'POST' });
+        const res = await fetch(`${endpoints.apiBase}/api/status`);
+        setStatus(await res.json());
+        setTokenFeedback({ type: 'success', text: 'Disconnected from Upstox backend.' });
+      } catch (err) {
+        console.error('Error disconnecting:', err);
+      }
     }
   };
 
-  // Initialize and connect WebSocket
+  // Direct Upstox Streamer Listener Setup & Auto-Connect
   useEffect(() => {
+    if (streamMode === 'direct') {
+      const unsubFeed = directStreamer.subscribeFeed(handleBatchUpdates);
+      const unsubStatus = directStreamer.subscribeStatus((newStatus) => {
+        setStatus(newStatus);
+      });
+
+      // Zero-Click Auto-Connect: if token is saved, connect immediately on page load!
+      const savedToken = localStorage.getItem('upstox_token') || '';
+      if (savedToken.trim() && !autoConnectAttemptedRef.current) {
+        autoConnectAttemptedRef.current = true;
+        handleConnectUpstox(savedToken);
+      }
+
+      return () => {
+        unsubFeed();
+        unsubStatus();
+      };
+    }
+  }, [streamMode, handleBatchUpdates, handleConnectUpstox]);
+
+  // Backend WebSocket Setup (only used when streamMode is 'backend')
+  useEffect(() => {
+    if (streamMode !== 'backend') {
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+      return;
+    }
+
     let reconnectTimeout: ReturnType<typeof setTimeout>;
 
     const connectWebSocket = () => {
@@ -154,7 +281,6 @@ export const App: React.FC = () => {
         ws.onopen = () => {
           setWsConnected(true);
 
-          // Zero-Click Auto-Connect: if token is saved and not already connected, connect automatically!
           const savedToken = localStorage.getItem('upstox_token') || '';
           if (savedToken.trim() && !autoConnectAttemptedRef.current) {
             autoConnectAttemptedRef.current = true;
@@ -174,39 +300,7 @@ export const App: React.FC = () => {
               if (message.status) setStatus(message.status);
             } else if (message.type === 'ticks') {
               const updates: MarketSnapshot[] = message.data || [];
-              if (updates.length > 0) {
-                setSnapshots((prev) => {
-                  const updated = new Map(prev);
-                  const newFlashes = new Map(flashMap);
-
-                  updates.forEach((item) => {
-                    const old = updated.get(item.instrument_key);
-                    if (old && old.ltp > 0 && item.ltp > 0 && item.ltp !== old.ltp) {
-                      const flashClass = item.ltp > old.ltp ? 'flash-up' : 'flash-down';
-                      newFlashes.set(item.instrument_key, flashClass);
-
-                      const existingTimeout = flashTimeoutRef.current.get(item.instrument_key);
-                      if (existingTimeout) clearTimeout(existingTimeout);
-
-                      const to = setTimeout(() => {
-                        setFlashMap((curr) => {
-                          const c = new Map(curr);
-                          c.delete(item.instrument_key);
-                          return c;
-                        });
-                        flashTimeoutRef.current.delete(item.instrument_key);
-                      }, 700);
-
-                      flashTimeoutRef.current.set(item.instrument_key, to);
-                    }
-                    updated.set(item.instrument_key, item);
-                  });
-
-                  setFlashMap(newFlashes);
-                  return updated;
-                });
-              }
-
+              handleBatchUpdates(updates);
               if (message.status) {
                 setStatus(message.status);
               }
@@ -218,7 +312,7 @@ export const App: React.FC = () => {
 
         ws.onclose = () => {
           setWsConnected(false);
-          reconnectTimeout = setTimeout(connectWebSocket, 2000);
+          reconnectTimeout = setTimeout(connectWebSocket, 3000);
         };
 
         ws.onerror = () => {
@@ -226,7 +320,7 @@ export const App: React.FC = () => {
         };
       } catch (err) {
         console.error('Failed to connect to WS:', err);
-        reconnectTimeout = setTimeout(connectWebSocket, 2000);
+        reconnectTimeout = setTimeout(connectWebSocket, 3000);
       }
     };
 
@@ -236,10 +330,12 @@ export const App: React.FC = () => {
       clearTimeout(reconnectTimeout);
       if (wsRef.current) wsRef.current.close();
     };
-  }, [endpoints.wsUrl, handleConnectUpstox]);
+  }, [streamMode, endpoints.wsUrl, handleBatchUpdates, handleConnectUpstox]);
 
-  // Fetch status periodically
+  // Periodic status fetch in backend mode
   useEffect(() => {
+    if (streamMode !== 'backend') return;
+
     const fetchStatus = async () => {
       try {
         const res = await fetch(`${endpoints.apiBase}/api/status`);
@@ -251,19 +347,28 @@ export const App: React.FC = () => {
     };
     const timer = setInterval(fetchStatus, 3500);
     return () => clearInterval(timer);
-  }, [endpoints.apiBase]);
+  }, [streamMode, endpoints.apiBase]);
 
   // Save backend URL setting
-  const handleSaveBackendUrl = () => {
-    const url = customBackendInput.trim();
-    if (url) {
-      localStorage.setItem('backend_url', url);
+  const handleSaveSettings = (newMode: 'direct' | 'backend', newUrl: string) => {
+    setStreamMode(newMode);
+    localStorage.setItem('stream_mode', newMode);
+
+    const cleanUrl = newUrl.trim();
+    if (cleanUrl) {
+      localStorage.setItem('backend_url', cleanUrl);
     } else {
       localStorage.removeItem('backend_url');
     }
     setEndpoints(getEndpoints());
     setShowSettingsModal(false);
     autoConnectAttemptedRef.current = false;
+
+    // Trigger reconnect if token exists
+    const token = localStorage.getItem('upstox_token') || '';
+    if (token) {
+      handleConnectUpstox(token);
+    }
   };
 
   // Handle column sorting
@@ -378,7 +483,7 @@ export const App: React.FC = () => {
             <BarChart3 className="text-cyan" size={22} />
             <div>
               <div className="brand-title">UPSTOX LIVE TERMINAL</div>
-              <div className="brand-subtitle">NSE 831 &bull; C++ Core &bull; Zero-Click Auto-Connect</div>
+              <div className="brand-subtitle">NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'} &bull; Auto-Connect</div>
             </div>
           </div>
 
@@ -390,8 +495,12 @@ export const App: React.FC = () => {
             </div>
 
             <div className="metric-pill">
-              {wsConnected ? <Wifi size={13} className="text-green" /> : <WifiOff size={13} className="text-red" />}
-              <span>{wsConnected ? 'Backend WS' : 'Offline'}</span>
+              {status.is_connected || (streamMode === 'backend' && wsConnected) ? (
+                <Wifi size={13} className="text-green" />
+              ) : (
+                <WifiOff size={13} className="text-red" />
+              )}
+              <span>{streamMode === 'direct' ? 'Direct WS Feed' : wsConnected ? 'Backend WS' : 'Offline'}</span>
             </div>
 
             <div className="metric-pill hide-on-mobile">
@@ -401,7 +510,7 @@ export const App: React.FC = () => {
 
             <div className="metric-pill hide-on-mobile">
               <Layers size={13} className="text-purple" />
-              <span><strong>{displayedList.length}</strong> / 831</span>
+              <span><strong>{displayedList.length}</strong> / {rawInstruments.length}</span>
             </div>
           </div>
         </div>
@@ -459,11 +568,11 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {/* Settings Button (Configure backend for Vercel/tunnel) */}
+          {/* Settings Button */}
           <button
             className="icon-btn"
             onClick={() => setShowSettingsModal(true)}
-            title="Configure Backend Server URL (Vercel deployment)"
+            title="Configure Streaming Engine & Backend"
           >
             <Settings size={17} />
           </button>
@@ -565,7 +674,7 @@ export const App: React.FC = () => {
       <section className="kpi-strip">
         <div className="kpi-card">
           <div className="kpi-label">Market Feed</div>
-          <div className="kpi-value text-cyan">NSE EQ Upstox</div>
+          <div className="kpi-value text-cyan">{streamMode === 'direct' ? 'Direct Upstox' : 'C++ Engine'}</div>
           <div className="kpi-sub">{status.total_ticks.toLocaleString()} Live Ticks</div>
         </div>
 
@@ -864,42 +973,76 @@ export const App: React.FC = () => {
           Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
         </div>
         <div className="flex-center gap-2 text-xs text-muted">
-          <span>{endpoints.isCustom ? 'Custom Remote Backend' : 'Direct WS Feed'}</span>
+          <span>{streamMode === 'direct' ? 'Direct Upstox WebSocket (Vercel Native)' : 'C++ Backend Engine'}</span>
           <span>&bull; {isMobile ? 'Mobile' : 'Desktop'}</span>
         </div>
       </footer>
 
-      {/* Backend Settings Modal for Vercel Deployment */}
+      {/* Settings Modal */}
       {showSettingsModal && (
         <div className="modal-backdrop" onClick={() => setShowSettingsModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="flex-center gap-2">
                 <Settings size={18} className="text-cyan" />
-                <h3>Backend Server Settings (Vercel)</h3>
+                <h3>Streaming & Backend Settings</h3>
               </div>
               <button className="btn-close" onClick={() => setShowSettingsModal(false)}>×</button>
             </div>
 
             <div className="modal-body">
-              <p className="modal-desc">
-                When you deploy this frontend to <strong>Vercel</strong>, enter the public URL of your running backend
-                server (e.g. Railway, Render, EC2, or an ngrok tunnel).
-              </p>
-
               <div className="form-group">
-                <label>Backend API Server URL</label>
-                <input
-                  type="text"
-                  placeholder="e.g. https://my-backend.railway.app or http://127.0.0.1:8000"
-                  value={customBackendInput}
-                  onChange={(e) => setCustomBackendInput(e.target.value)}
-                  className="header-token-input full-width"
-                />
-                <div className="input-hint">
-                  Current active endpoint: <code>{endpoints.apiBase}</code>
+                <label>Streaming Feed Engine</label>
+                <div className="flex-col gap-2" style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+                    <input
+                      type="radio"
+                      name="streamMode"
+                      value="direct"
+                      checked={streamMode === 'direct'}
+                      onChange={() => setStreamMode('direct')}
+                    />
+                    <div>
+                      <strong>Direct Upstox WebSocket (Recommended for Vercel)</strong>
+                      <div className="text-muted" style={{ fontSize: '11px' }}>
+                        Streams ticks directly inside your browser from Upstox. No backend server needed.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+                    <input
+                      type="radio"
+                      name="streamMode"
+                      value="backend"
+                      checked={streamMode === 'backend'}
+                      onChange={() => setStreamMode('backend')}
+                    />
+                    <div>
+                      <strong>C++ Native Engine Backend (Local/Custom Server)</strong>
+                      <div className="text-muted" style={{ fontSize: '11px' }}>
+                        Connects to Python FastAPI + C++ Clang DLL engine at <code>http://127.0.0.1:8000</code>.
+                      </div>
+                    </div>
+                  </label>
                 </div>
               </div>
+
+              {streamMode === 'backend' && (
+                <div className="form-group">
+                  <label>Backend API Server URL</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. http://127.0.0.1:8000"
+                    value={customBackendInput}
+                    onChange={(e) => setCustomBackendInput(e.target.value)}
+                    className="header-token-input full-width"
+                  />
+                  <div className="input-hint">
+                    Current active endpoint: <code>{endpoints.apiBase}</code>
+                  </div>
+                </div>
+              )}
 
               <div className="form-group">
                 <label>Saved Upstox Access Token</label>
@@ -907,11 +1050,11 @@ export const App: React.FC = () => {
                   type="text"
                   value={tokenInput}
                   onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="eyJhbGciOiJSUzI1Ni..."
+                  placeholder="Paste OAuth token (starts with eyJ...)"
                   className="header-token-input full-width"
                 />
                 <div className="input-hint">
-                  Saved in browser localStorage. Auto-connects on page load.
+                  Saved securely in browser localStorage. Auto-connects on page load.
                 </div>
               </div>
             </div>
@@ -921,15 +1064,20 @@ export const App: React.FC = () => {
                 className="btn btn-secondary"
                 onClick={() => {
                   localStorage.removeItem('backend_url');
+                  localStorage.removeItem('stream_mode');
                   setCustomBackendInput('');
+                  setStreamMode('direct');
                   setEndpoints(getEndpoints());
                   setShowSettingsModal(false);
                 }}
               >
                 Reset to Default
               </button>
-              <button className="btn btn-primary" onClick={handleSaveBackendUrl}>
-                Save & Reconnect
+              <button
+                className="btn btn-primary"
+                onClick={() => handleSaveSettings(streamMode, customBackendInput)}
+              >
+                Save & Connect
               </button>
             </div>
           </div>

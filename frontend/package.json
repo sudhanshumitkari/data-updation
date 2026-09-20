@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "lucide-react": "^1.47.0",
+    "protobufjs": "^8.8.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },

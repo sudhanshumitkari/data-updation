@@ -2,7 +2,6 @@
   "name": "upstox-continuous-streamer",
   "private": true,
   "scripts": {
-    "build": "cd frontend && npm install && npm run build"
+    "build": "npm run --prefix frontend build"
   }
 }
-
