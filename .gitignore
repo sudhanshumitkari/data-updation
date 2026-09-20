@@ -1,5 +1,4 @@
-# Environment variables (Never commit secret tokens!)
-.env
+# Local environment overrides
 *.env.local
 
 # Python

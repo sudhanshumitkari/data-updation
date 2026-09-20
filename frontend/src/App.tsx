@@ -97,11 +97,14 @@ export const App: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
 
+  const ENV_TOKEN = ((import.meta as any).env?.VITE_UPSTOX_ACCESS_TOKEN || '').trim();
+  const getInitialToken = () => localStorage.getItem('upstox_token') || ENV_TOKEN;
+
   // Market data state - initialized with all 831 instruments
   const [snapshots, setSnapshots] = useState<Map<string, MarketSnapshot>>(buildInitialSnapshots);
   const [status, setStatus] = useState<StreamerStatus>(() => ({
     is_connected: false,
-    has_token: !!localStorage.getItem('upstox_token'),
+    has_token: Boolean(getInitialToken()),
     total_instruments: rawInstruments.length,
     ticks_per_sec: 0,
     total_ticks: 0,
@@ -112,7 +115,7 @@ export const App: React.FC = () => {
   const [category, setCategory] = useState<FilterCategory>('ALL');
   const [sortField, setSortField] = useState<SortField>('symbol');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-  const [tokenInput, setTokenInput] = useState<string>(() => localStorage.getItem('upstox_token') || '');
+  const [tokenInput, setTokenInput] = useState<string>(getInitialToken);
   const [isSubmittingToken, setIsSubmittingToken] = useState<boolean>(false);
   const [tokenFeedback, setTokenFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [expandedCardKey, setExpandedCardKey] = useState<string | null>(null);
@@ -247,8 +250,8 @@ export const App: React.FC = () => {
         setStatus(newStatus);
       });
 
-      // Zero-Click Auto-Connect: if token is saved, connect immediately on page load!
-      const savedToken = localStorage.getItem('upstox_token') || '';
+      // Zero-Click Auto-Connect: if token is saved or in env, connect immediately on page load!
+      const savedToken = getInitialToken();
       if (savedToken.trim() && !autoConnectAttemptedRef.current) {
         autoConnectAttemptedRef.current = true;
         handleConnectUpstox(savedToken);
@@ -281,7 +284,7 @@ export const App: React.FC = () => {
         ws.onopen = () => {
           setWsConnected(true);
 
-          const savedToken = localStorage.getItem('upstox_token') || '';
+          const savedToken = getInitialToken();
           if (savedToken.trim() && !autoConnectAttemptedRef.current) {
             autoConnectAttemptedRef.current = true;
             handleConnectUpstox(savedToken);
@@ -472,7 +475,7 @@ export const App: React.FC = () => {
     return d.toLocaleTimeString('en-IN', { hour12: false });
   };
 
-  const hasSavedToken = Boolean(localStorage.getItem('upstox_token'));
+  const hasSavedToken = Boolean(getInitialToken());
 
   return (
     <div className="terminal-container">
