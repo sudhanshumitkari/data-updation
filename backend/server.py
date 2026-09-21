@@ -135,6 +135,15 @@ def disconnect_upstox():
     streamer.disconnect_upstox()
     return {"status": "success", "message": "Disconnected from Upstox."}
 
+class ChangeModeRequest(BaseModel):
+    instrument_keys: List[str]
+    mode: str = "full_d30"
+
+@app.post("/api/change_mode")
+def change_mode_endpoint(req: ChangeModeRequest):
+    streamer.change_mode(req.instrument_keys, mode=req.mode)
+    return {"status": "success"}
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()

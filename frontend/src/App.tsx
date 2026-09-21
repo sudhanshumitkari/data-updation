@@ -205,7 +205,7 @@ export const App: React.FC = () => {
       localStorage.setItem('upstox_token', token);
 
       if (streamMode === 'direct') {
-        const res = await directStreamer.connect(token, 'full_d30');
+        const res = await directStreamer.connect(token, 'full');
         if (res.status === 'success') {
           setTokenFeedback({ type: 'success', text: 'Connected to Upstox Live WebSocket Feed!' });
           setStatus(directStreamer.getStatus());
@@ -217,7 +217,7 @@ export const App: React.FC = () => {
         const res = await fetch(`${endpoints.apiBase}/api/connect`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ access_token: token, mode: 'full_d30' }),
+          body: JSON.stringify({ access_token: token, mode: 'full' }),
         });
         const data = await res.json();
         if (res.ok && data.status !== 'error') {
@@ -398,11 +398,39 @@ export const App: React.FC = () => {
   // All instruments list
   const snapshotList = useMemo(() => Array.from(snapshots.values()), [snapshots]);
 
-  // Selected Stock for 5-Level Market Depth Order Book
+  // Selected Stock for 15-Level Market Depth Order Book
   const selectedDepthSnap = useMemo(() => {
     if (!selectedDepthKey) return null;
     return snapshots.get(selectedDepthKey) || null;
   }, [selectedDepthKey, snapshots]);
+
+  // Dynamically request full_d30 mode for the actively inspected stock so it gets deep depth (up to 15/30 levels)
+  // while keeping all other 830 stocks streaming live in 'full' mode without hitting Upstox's 30-instrument limit
+  useEffect(() => {
+    if (!selectedDepthKey) return;
+
+    if (streamMode === 'direct') {
+      directStreamer.changeMode([selectedDepthKey], 'full_d30');
+    } else {
+      fetch(`${endpoints.apiBase}/api/change_mode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instrument_keys: [selectedDepthKey], mode: 'full_d30' }),
+      }).catch(() => {});
+    }
+
+    return () => {
+      if (streamMode === 'direct') {
+        directStreamer.changeMode([selectedDepthKey], 'full');
+      } else {
+        fetch(`${endpoints.apiBase}/api/change_mode`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instrument_keys: [selectedDepthKey], mode: 'full' }),
+        }).catch(() => {});
+      }
+    };
+  }, [selectedDepthKey, streamMode, endpoints.apiBase]);
 
   // Live Statistics
   const stats = useMemo(() => {
@@ -1123,7 +1151,7 @@ export const App: React.FC = () => {
               <div className="flex-center gap-2">
                 <span className="text-xs text-muted">Order Book Depth:</span>
                 <span className="badge-status online" style={{ padding: '2px 6px', fontSize: '10px' }}>
-                  Full D30 Feed
+                  Live Order Book
                 </span>
               </div>
               <div className="depth-levels-selector">

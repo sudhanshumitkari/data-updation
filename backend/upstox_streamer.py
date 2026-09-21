@@ -93,7 +93,7 @@ class UpstoxMarketStreamer:
     # ==========================================
     # Upstox WebSocket Feed Authorization & Connect
     # ==========================================
-    def connect_upstox(self, raw_token: str, mode: str = "full_d30") -> Dict[str, Any]:
+    def connect_upstox(self, raw_token: str, mode: str = "full") -> Dict[str, Any]:
         token = self.sanitize_token(raw_token)
         if not token:
             self.connection_error = "Access Token is empty. Please enter your Upstox Access Token."
@@ -225,6 +225,24 @@ class UpstoxMarketStreamer:
             self.is_connected = False
             self.connection_error = err_msg
             return {"status": "error", "message": err_msg}
+
+    def change_mode(self, instrument_keys: List[str], mode: str = "full_d30"):
+        """Dynamically updates the subscription mode for given instruments (e.g. to full_d30 for deep depth)."""
+        if not self.ws or not self.is_connected or not instrument_keys:
+            return
+        payload = {
+            "guid": str(uuid.uuid4()),
+            "method": "change_mode",
+            "data": {
+                "instrumentKeys": instrument_keys,
+                "mode": mode.lower()
+            }
+        }
+        try:
+            self.ws.send(json.dumps(payload).encode('utf-8'), opcode=websocket.ABNF.OPCODE_BINARY)
+            logger.info(f"Sent change_mode ({mode}) for {len(instrument_keys)} instruments")
+        except Exception as e:
+            logger.warning(f"Error sending change_mode: {e}")
 
     def _handle_raw_feed_message(self, message):
         """Decodes Protobuf binary frame and updates C++ engine."""

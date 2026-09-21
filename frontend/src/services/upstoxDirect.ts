@@ -103,7 +103,7 @@ export class UpstoxDirectStreamer {
     return t;
   }
 
-  public async connect(rawToken: string, mode: string = 'full_d30'): Promise<{ status: 'success' | 'error'; message: string }> {
+  public async connect(rawToken: string, mode: string = 'full'): Promise<{ status: 'success' | 'error'; message: string }> {
     const token = UpstoxDirectStreamer.sanitizeToken(rawToken);
     if (!token) {
       this.connectionError = 'Access Token is empty. Please configure your Upstox Access Token.';
@@ -192,7 +192,7 @@ export class UpstoxDirectStreamer {
         this.connectionError = '';
         this.notifyStatus();
 
-        // Subscribe to all 831 instruments in batches of 100 with 'full' mode for market depth
+        // Subscribe to all 831 instruments in batches of 100 with 'full' mode (limit is 2,000 instruments)
         const allKeys = Array.from(this.instrumentsMap.keys());
         for (let i = 0; i < allKeys.length; i += CHUNK_SIZE) {
           const chunk = allKeys.slice(i, i + CHUNK_SIZE);
@@ -205,13 +205,10 @@ export class UpstoxDirectStreamer {
             },
           };
 
-          const delay = (i / CHUNK_SIZE) * 50;
-          setTimeout(() => {
-            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-              const bin = new TextEncoder().encode(JSON.stringify(subPayload));
-              this.ws.send(bin);
-            }
-          }, delay);
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            const bin = new TextEncoder().encode(JSON.stringify(subPayload));
+            this.ws.send(bin);
+          }
         }
       };
 
@@ -252,6 +249,24 @@ export class UpstoxDirectStreamer {
       this.isConnected = false;
       this.notifyStatus();
       return { status: 'error', message: this.connectionError };
+    }
+  }
+
+  public changeMode(instrumentKeys: string[], mode: 'full' | 'full_d30' | 'ltpc' = 'full_d30') {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || instrumentKeys.length === 0) return;
+    try {
+      const payload = {
+        guid: `change-mode-${Date.now()}`,
+        method: 'change_mode',
+        data: {
+          instrumentKeys,
+          mode: mode.toLowerCase(),
+        },
+      };
+      const bin = new TextEncoder().encode(JSON.stringify(payload));
+      this.ws.send(bin);
+    } catch (err) {
+      console.warn('Error sending change_mode to Upstox WebSocket:', err);
     }
   }
 
