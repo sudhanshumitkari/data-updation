@@ -292,10 +292,20 @@ class UpstoxMarketStreamer:
                         quotes = mff.get("marketLevel", {}).get("bidAskQuote", [])
                         if quotes:
                             best = quotes[0]
-                            bid_price = float(best.get("bidPrice", 0.0))
-                            ask_price = float(best.get("askPrice", 0.0))
-                            bid_qty = int(best.get("bidQty", 0))
-                            ask_qty = int(best.get("askQty", 0))
+                            bid_price = float(best.get("bidP", best.get("bidPrice", 0.0)))
+                            ask_price = float(best.get("askP", best.get("askPrice", 0.0)))
+                            bid_qty = int(best.get("bidQ", best.get("bidQty", 0)))
+                            ask_qty = int(best.get("askQ", best.get("askQty", 0)))
+
+                # FirstLevelWithGreeks fallback
+                if "firstLevelWithGreeks" in feed_data:
+                    fl = feed_data["firstLevelWithGreeks"]
+                    if "firstDepth" in fl:
+                        fd = fl["firstDepth"]
+                        bid_price = float(fd.get("bidP", fd.get("bidPrice", bid_price)))
+                        ask_price = float(fd.get("askP", fd.get("askPrice", ask_price)))
+                        bid_qty = int(fd.get("bidQ", fd.get("bidQty", bid_qty)))
+                        ask_qty = int(fd.get("askQ", fd.get("askQty", ask_qty)))
 
                 # Process through C++ engine
                 engine.process_tick(

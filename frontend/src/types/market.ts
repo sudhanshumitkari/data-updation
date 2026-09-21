@@ -5,6 +5,13 @@ export interface Instrument {
   exchange: string;
 }
 
+export interface DepthQuote {
+  bid_price: number;
+  bid_qty: number;
+  ask_price: number;
+  ask_qty: number;
+}
+
 export interface MarketSnapshot {
   instrument_key: string;
   symbol: string;
@@ -21,6 +28,9 @@ export interface MarketSnapshot {
   ask_price: number;
   bid_qty: number;
   ask_qty: number;
+  total_buy_qty: number;
+  total_sell_qty: number;
+  depth?: DepthQuote[];
   last_trade_time: number;
   update_count: number;
   price_direction: number; // 1 = up, -1 = down, 0 = unchanged

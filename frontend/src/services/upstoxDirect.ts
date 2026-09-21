@@ -1,5 +1,5 @@
 import { FeedResponse } from './marketDataProto';
-import type { MarketSnapshot, StreamerStatus } from '../types/market';
+import type { MarketSnapshot, StreamerStatus, DepthQuote } from '../types/market';
 import rawInstruments from '../data/instruments.json';
 
 const CHUNK_SIZE = 100;
@@ -30,13 +30,38 @@ export class UpstoxDirectStreamer {
   private buffer: Map<string, MarketSnapshot> = new Map();
   private flushTimer: any = null;
   private instrumentsMap: Map<string, { symbol: string; name: string; exchange: string }> = new Map();
-  private prevSnapshots: Map<string, { ltp: number; prev_close: number; count: number }> = new Map();
+  private prevSnapshots: Map<
+    string,
+    {
+      ltp: number;
+      prev_close: number;
+      count: number;
+      bid_price: number;
+      ask_price: number;
+      bid_qty: number;
+      ask_qty: number;
+      total_buy_qty: number;
+      total_sell_qty: number;
+      depth?: DepthQuote[];
+    }
+  > = new Map();
 
   constructor() {
     // Populate instrument metadata lookup
     for (const item of rawInstruments) {
       this.instrumentsMap.set(item.instrument_key, item);
-      this.prevSnapshots.set(item.instrument_key, { ltp: 0, prev_close: 0, count: 0 });
+      this.prevSnapshots.set(item.instrument_key, {
+        ltp: 0,
+        prev_close: 0,
+        count: 0,
+        bid_price: 0,
+        ask_price: 0,
+        bid_qty: 0,
+        ask_qty: 0,
+        total_buy_qty: 0,
+        total_sell_qty: 0,
+        depth: [],
+      });
     }
   }
 
@@ -81,7 +106,7 @@ export class UpstoxDirectStreamer {
   public async connect(rawToken: string, mode: string = 'full'): Promise<{ status: 'success' | 'error'; message: string }> {
     const token = UpstoxDirectStreamer.sanitizeToken(rawToken);
     if (!token) {
-      this.connectionError = 'Access Token is empty. Please enter your Upstox Access Token.';
+      this.connectionError = 'Access Token is empty. Please configure your Upstox Access Token.';
       this.notifyStatus();
       return { status: 'error', message: this.connectionError };
     }
@@ -135,7 +160,7 @@ export class UpstoxDirectStreamer {
         } catch {
           // ignore parse error
         }
-        this.connectionError = `Upstox 401 Unauthorized: ${detail}. Note: Upstox access tokens expire daily. Please generate a fresh token from the Upstox Developer Portal.`;
+        this.connectionError = `Upstox 401 Unauthorized: ${detail}. Please verify your access token in Developer Portal.`;
         this.notifyStatus();
         return { status: 'error', message: this.connectionError };
       }
@@ -167,7 +192,7 @@ export class UpstoxDirectStreamer {
         this.connectionError = '';
         this.notifyStatus();
 
-        // Subscribe to all 831 instruments in batches of 100
+        // Subscribe to all 831 instruments in batches of 100 with 'full' mode for market depth
         const allKeys = Array.from(this.instrumentsMap.keys());
         for (let i = 0; i < allKeys.length; i += CHUNK_SIZE) {
           const chunk = allKeys.slice(i, i + CHUNK_SIZE);
@@ -255,6 +280,9 @@ export class UpstoxDirectStreamer {
       let ask_price = 0;
       let bid_qty = 0;
       let ask_qty = 0;
+      let total_buy_qty = 0;
+      let total_sell_qty = 0;
+      let depthQuotes: DepthQuote[] = [];
       let timestamp_ms = now;
 
       // LTPC
@@ -266,7 +294,7 @@ export class UpstoxDirectStreamer {
         timestamp_ms = Number(ltpc.ltt || timestamp_ms);
       }
 
-      // Full Feed
+      // Full Feed (Market Data Feed V3)
       if (feedData.fullFeed?.marketFF) {
         const mff = feedData.fullFeed.marketFF;
         if (mff.ltpc) {
@@ -277,6 +305,7 @@ export class UpstoxDirectStreamer {
         }
         volume = Number(mff.vtt || 0);
 
+        // OHLC
         if (mff.marketOHLC?.ohlc?.length > 0) {
           const daily = mff.marketOHLC.ohlc[0];
           open = Number(daily.open || 0);
@@ -285,12 +314,32 @@ export class UpstoxDirectStreamer {
           close = Number(daily.close || close);
         }
 
-        if (mff.marketLevel?.bidAskQuote?.length > 0) {
-          const best = mff.marketLevel.bidAskQuote[0];
-          bid_price = Number(best.bidP || 0);
-          ask_price = Number(best.askP || 0);
-          bid_qty = Number(best.bidQ || 0);
-          ask_qty = Number(best.askQ || 0);
+        // Market Depth (Bid/Ask Quotes - up to 5 levels)
+        if (Array.isArray(mff.marketLevel?.bidAskQuote) && mff.marketLevel.bidAskQuote.length > 0) {
+          for (const q of mff.marketLevel.bidAskQuote) {
+            const bP = Number(q.bidP || 0);
+            const bQ = Number(q.bidQ || 0);
+            const aP = Number(q.askP || 0);
+            const aQ = Number(q.askQ || 0);
+            if (bP > 0 || aP > 0 || bQ > 0 || aQ > 0) {
+              depthQuotes.push({
+                bid_price: bP,
+                bid_qty: bQ,
+                ask_price: aP,
+                ask_qty: aQ,
+              });
+            }
+          }
+        }
+
+        total_buy_qty = Number(mff.tbq || 0);
+        total_sell_qty = Number(mff.tsq || 0);
+
+        if (depthQuotes.length > 0) {
+          bid_price = depthQuotes[0].bid_price;
+          ask_price = depthQuotes[0].ask_price;
+          bid_qty = depthQuotes[0].bid_qty;
+          ask_qty = depthQuotes[0].ask_qty;
         }
       } else if (feedData.fullFeed?.indexFF) {
         const iff = feedData.fullFeed.indexFF;
@@ -309,10 +358,45 @@ export class UpstoxDirectStreamer {
         }
       }
 
+      // First Level with Greeks Fallback
+      if (feedData.firstLevelWithGreeks?.firstDepth) {
+        const fd = feedData.firstLevelWithGreeks.firstDepth;
+        const bP = Number(fd.bidP || 0);
+        const bQ = Number(fd.bidQ || 0);
+        const aP = Number(fd.askP || 0);
+        const aQ = Number(fd.askQ || 0);
+        if (bid_price === 0 && bP > 0) bid_price = bP;
+        if (ask_price === 0 && aP > 0) ask_price = aP;
+        if (bid_qty === 0 && bQ > 0) bid_qty = bQ;
+        if (ask_qty === 0 && aQ > 0) ask_qty = aQ;
+        if (depthQuotes.length === 0 && (bP > 0 || aP > 0)) {
+          depthQuotes.push({ bid_price: bP, bid_qty: bQ, ask_price: aP, ask_qty: aQ });
+        }
+      }
+
       // Fallback for prev_close if cp was 0
       const prev = this.prevSnapshots.get(key);
       if (prev_close === 0 && prev && prev.prev_close > 0) {
         prev_close = prev.prev_close;
+      }
+
+      // Depth Persistence: retain previous depth if current tick is LTPC-only
+      if (depthQuotes.length === 0 && prev?.depth && prev.depth.length > 0) {
+        depthQuotes = prev.depth;
+      }
+      if (bid_price === 0 && prev && prev.bid_price > 0) {
+        bid_price = prev.bid_price;
+        bid_qty = prev.bid_qty;
+      }
+      if (ask_price === 0 && prev && prev.ask_price > 0) {
+        ask_price = prev.ask_price;
+        ask_qty = prev.ask_qty;
+      }
+      if (total_buy_qty === 0 && prev && prev.total_buy_qty > 0) {
+        total_buy_qty = prev.total_buy_qty;
+      }
+      if (total_sell_qty === 0 && prev && prev.total_sell_qty > 0) {
+        total_sell_qty = prev.total_sell_qty;
       }
 
       const change = prev_close > 0 && ltp > 0 ? ltp - prev_close : 0;
@@ -324,6 +408,13 @@ export class UpstoxDirectStreamer {
         ltp: ltp > 0 ? ltp : (prev?.ltp || 0),
         prev_close: prev_close > 0 ? prev_close : (prev?.prev_close || 0),
         count,
+        bid_price,
+        ask_price,
+        bid_qty,
+        ask_qty,
+        total_buy_qty,
+        total_sell_qty,
+        depth: depthQuotes,
       });
 
       const snap: MarketSnapshot = {
@@ -342,6 +433,9 @@ export class UpstoxDirectStreamer {
         ask_price,
         bid_qty,
         ask_qty,
+        total_buy_qty,
+        total_sell_qty,
+        depth: depthQuotes,
         last_trade_time: timestamp_ms,
         update_count: count,
         price_direction,
@@ -410,4 +504,3 @@ export class UpstoxDirectStreamer {
 }
 
 export const directStreamer = new UpstoxDirectStreamer();
-

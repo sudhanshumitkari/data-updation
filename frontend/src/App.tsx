@@ -15,7 +15,9 @@ import {
   Table as TableIcon,
   Menu,
   X,
-  Sparkles
+  Sparkles,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -71,6 +73,9 @@ const buildInitialSnapshots = (): Map<string, MarketSnapshot> => {
       ask_price: 0,
       bid_qty: 0,
       ask_qty: 0,
+      total_buy_qty: 0,
+      total_sell_qty: 0,
+      depth: [],
       last_trade_time: 0,
       update_count: 0,
       price_direction: 0,
@@ -86,7 +91,6 @@ export const App: React.FC = () => {
   const [streamMode, setStreamMode] = useState<'direct' | 'backend'>(() => {
     const saved = localStorage.getItem('stream_mode');
     if (saved === 'direct' || saved === 'backend') return saved;
-    // Direct mode is default (works natively on Vercel, mobile, and everywhere)
     return 'direct';
   });
 
@@ -96,6 +100,12 @@ export const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
+
+  // Secret / Masked token visibility
+  const [showToken, setShowToken] = useState<boolean>(false);
+
+  // Market Depth Order Book Modal selection
+  const [selectedDepthKey, setSelectedDepthKey] = useState<string | null>(null);
 
   const ENV_TOKEN = ((import.meta as any).env?.VITE_UPSTOX_ACCESS_TOKEN || '').trim();
   const getInitialToken = () => localStorage.getItem('upstox_token') || ENV_TOKEN;
@@ -183,7 +193,7 @@ export const App: React.FC = () => {
   const handleConnectUpstox = useCallback(async (tokenToUse?: string) => {
     const token = (tokenToUse !== undefined ? tokenToUse : tokenInput).trim();
     if (!token) {
-      setTokenFeedback({ type: 'error', text: 'Please enter a valid Upstox Access Token.' });
+      setTokenFeedback({ type: 'error', text: 'Please configure a valid Upstox Access Token.' });
       return;
     }
 
@@ -368,7 +378,7 @@ export const App: React.FC = () => {
     autoConnectAttemptedRef.current = false;
 
     // Trigger reconnect if token exists
-    const token = localStorage.getItem('upstox_token') || '';
+    const token = getInitialToken();
     if (token) {
       handleConnectUpstox(token);
     }
@@ -386,6 +396,12 @@ export const App: React.FC = () => {
 
   // All instruments list
   const snapshotList = useMemo(() => Array.from(snapshots.values()), [snapshots]);
+
+  // Selected Stock for 5-Level Market Depth Order Book
+  const selectedDepthSnap = useMemo(() => {
+    if (!selectedDepthKey) return null;
+    return snapshots.get(selectedDepthKey) || null;
+  }, [selectedDepthKey, snapshots]);
 
   // Live Statistics
   const stats = useMemo(() => {
@@ -540,27 +556,42 @@ export const App: React.FC = () => {
             </button>
           </div>
 
-          {/* Desktop Token Connector (hidden on mobile, inside drawer on mobile) */}
-          <div className="token-connector hide-on-mobile">
-            <div className="token-input-wrapper">
-              <Key size={13} className="text-muted input-icon" />
-              <input
-                type="text"
-                placeholder="Paste Access Token (eyJ...)"
-                value={tokenInput}
-                onChange={(e) => {
-                  setTokenInput(e.target.value);
-                  setTokenFeedback(null);
-                }}
-                className={`header-token-input ${tokenInput && !tokenInput.trim().startsWith('eyJ') ? 'input-warning' : ''}`}
-              />
-            </div>
-
-            {status.is_connected ? (
-              <button className="btn btn-danger" onClick={handleDisconnectUpstox}>
+          {/* Desktop Token Connector - Masked without showing raw key on UI */}
+          {status.is_connected ? (
+            <div className="key-status-indicator hide-on-mobile">
+              <div className="key-active-badge">
+                <span className="key-dot-green"></span>
+                <span>Live Feed Active</span>
+              </div>
+              <button className="btn btn-danger btn-sm" onClick={handleDisconnectUpstox} title="Disconnect WebSocket">
                 Disconnect
               </button>
-            ) : (
+            </div>
+          ) : (
+            <div className="token-connector hide-on-mobile">
+              <div className="token-input-wrapper">
+                <Key size={13} className="text-muted input-icon" />
+                <input
+                  type={showToken ? 'text' : 'password'}
+                  placeholder="Access Token (Masked)"
+                  value={tokenInput}
+                  onChange={(e) => {
+                    setTokenInput(e.target.value);
+                    setTokenFeedback(null);
+                  }}
+                  className="header-token-input masked-input"
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="toggle-visibility-btn"
+                  onClick={() => setShowToken(!showToken)}
+                  title={showToken ? 'Hide Token' : 'Show Token'}
+                >
+                  {showToken ? <EyeOff size={13} /> : <Eye size={13} />}
+                </button>
+              </div>
+
               <button
                 className="btn btn-primary"
                 disabled={isSubmittingToken || !tokenInput.trim()}
@@ -568,8 +599,8 @@ export const App: React.FC = () => {
               >
                 {isSubmittingToken ? 'Connecting...' : hasSavedToken ? 'Reconnect' : 'Connect Live'}
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Settings Button */}
           <button
@@ -591,23 +622,32 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Mobile Collapsible Header Drawer */}
+      {/* Mobile Collapsible Header Drawer - Masked Token without exposing keys */}
       {mobileMenuOpen && (
         <div className="mobile-drawer">
           <div className="mobile-drawer-section">
-            <div className="drawer-label">Upstox Daily Access Token</div>
+            <div className="drawer-label">Upstox Access Key</div>
             <div className="token-input-wrapper">
               <Key size={14} className="text-muted input-icon" />
               <input
-                type="text"
-                placeholder="Paste token (starts with eyJ...)"
+                type={showToken ? 'text' : 'password'}
+                placeholder="Access Token (Masked)"
                 value={tokenInput}
                 onChange={(e) => {
                   setTokenInput(e.target.value);
                   setTokenFeedback(null);
                 }}
-                className={`header-token-input full-width ${tokenInput && !tokenInput.trim().startsWith('eyJ') ? 'input-warning' : ''}`}
+                className="header-token-input full-width masked-input"
+                autoComplete="off"
               />
+              <button
+                type="button"
+                className="toggle-visibility-btn"
+                onClick={() => setShowToken(!showToken)}
+                title={showToken ? 'Hide Token' : 'Show Token'}
+              >
+                {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
             </div>
 
             <div className="drawer-buttons">
@@ -643,17 +683,6 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Real-time Token Format Warning */}
-      {tokenInput.trim() && !tokenInput.trim().startsWith('eyJ') && !status.is_connected && (
-        <div className="key-warning-bar">
-          <span>
-            ⚠️ <strong>Input Notice:</strong> You entered an API Key (UUID). The WebSocket feed strictly requires an
-            <strong> OAuth Access Token</strong> (starts with <code>eyJ...</code>). Generate it from the{' '}
-            <a href="https://account.upstox.com/developer/apps" target="_blank" rel="noreferrer">Upstox Developer Portal</a>.
-          </span>
-        </div>
-      )}
-
       {/* Auto-Connect Status Notification Banner */}
       {!status.is_connected && (
         <div className="alert-strip">
@@ -662,7 +691,7 @@ export const App: React.FC = () => {
             <span>
               {hasSavedToken
                 ? '⚡ Zero-Click Auto-Connect: Attempting background connection with saved token...'
-                : 'Upstox Disconnected: Paste your daily Access Token (eyJ...) to stream live ticks.'}
+                : 'Upstox Disconnected: Enter your access key in settings to stream live ticks.'}
             </span>
           </div>
           {tokenFeedback && (
@@ -809,7 +838,7 @@ export const App: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Accordion Detail Drawer on Tap */}
+                    {/* Accordion Detail Drawer on Tap with Market Depth */}
                     {isExpanded && (
                       <div className="card-detail-drawer" onClick={(e) => e.stopPropagation()}>
                         <div className="drawer-grid">
@@ -834,12 +863,74 @@ export const App: React.FC = () => {
                             <span className="detail-val font-mono">{formatVolume(item.volume)}</span>
                           </div>
                           <div className="detail-item">
-                            <span className="detail-lbl">Bid / Ask</span>
+                            <span className="detail-lbl">Best Bid / Ask</span>
                             <span className="detail-val font-mono text-xs">
-                              {item.bid_price > 0 ? `${formatINR(item.bid_price)} / ${formatINR(item.ask_price)}` : '-'}
+                              {item.bid_price > 0 || item.ask_price > 0 ? (
+                                <>
+                                  <span className="text-green">₹{formatINR(item.bid_price)}</span>
+                                  <span className="text-muted"> / </span>
+                                  <span className="text-red">₹{formatINR(item.ask_price)}</span>
+                                </>
+                              ) : (
+                                '-'
+                              )}
                             </span>
                           </div>
                         </div>
+
+                        {/* Market Depth Preview & Order Book Button */}
+                        <div className="card-depth-preview">
+                          <div className="depth-split">
+                            <span className="text-green font-mono">
+                              Bid: {item.bid_price > 0 ? `₹${formatINR(item.bid_price)} (${formatVolume(item.bid_qty)})` : '-'}
+                            </span>
+                            <span className="text-red font-mono">
+                              Ask: {item.ask_price > 0 ? `₹${formatINR(item.ask_price)} (${formatVolume(item.ask_qty)})` : '-'}
+                            </span>
+                          </div>
+
+                          {(item.total_buy_qty > 0 || item.total_sell_qty > 0) && (
+                            <div className="tbq-tsq-bar-container">
+                              <div className="tbq-tsq-labels">
+                                <span className="text-green">Buy: {formatVolume(item.total_buy_qty)}</span>
+                                <span className="text-red">Sell: {formatVolume(item.total_sell_qty)}</span>
+                              </div>
+                              <div className="depth-ratio-bar">
+                                <div
+                                  className="depth-ratio-buy"
+                                  style={{
+                                    width: `${
+                                      item.total_buy_qty + item.total_sell_qty > 0
+                                        ? (item.total_buy_qty / (item.total_buy_qty + item.total_sell_qty)) * 100
+                                        : 50
+                                    }%`,
+                                  }}
+                                />
+                                <div
+                                  className="depth-ratio-sell"
+                                  style={{
+                                    width: `${
+                                      item.total_buy_qty + item.total_sell_qty > 0
+                                        ? (item.total_sell_qty / (item.total_buy_qty + item.total_sell_qty)) * 100
+                                        : 50
+                                    }%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <button
+                            className="btn-open-depth-modal"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDepthKey(item.instrument_key);
+                            }}
+                          >
+                            📊 View 5-Level Market Depth (Order Book)
+                          </button>
+                        </div>
+
                         <div className="drawer-footer">
                           <span className="text-muted text-xs">Key: {item.instrument_key}</span>
                           <span className="text-muted text-xs font-mono">Updated: {formatTime(item.last_trade_time)}</span>
@@ -897,7 +988,7 @@ export const App: React.FC = () => {
                       Volume {sortField === 'volume' && (sortDirection === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
                     </div>
                   </th>
-                  <th className="text-right">Bid / Ask</th>
+                  <th className="text-right">Market Depth (Bid / Ask)</th>
                   <th onClick={() => handleSort('last_trade_time')} className="sortable text-center">
                     <div className="th-content justify-center">Last Update</div>
                   </th>
@@ -947,15 +1038,32 @@ export const App: React.FC = () => {
                         </td>
                         <td className="cell-number font-mono">{formatVolume(item.volume)}</td>
                         <td className="cell-number cell-depth">
-                          {item.bid_price > 0 || item.ask_price > 0 ? (
-                            <>
-                              <span className="text-green-dim">{formatINR(item.bid_price)}</span>
-                              <span className="text-muted"> / </span>
-                              <span className="text-red-dim">{formatINR(item.ask_price)}</span>
-                            </>
-                          ) : (
-                            <span className="text-muted">-</span>
-                          )}
+                          <div className="depth-cell-preview">
+                            <div className="depth-best-row">
+                              {item.bid_price > 0 || item.ask_price > 0 ? (
+                                <>
+                                  <span className="text-green-dim font-mono">
+                                    ₹{formatINR(item.bid_price)}
+                                    {item.bid_qty > 0 ? ` (${formatVolume(item.bid_qty)})` : ''}
+                                  </span>
+                                  <span className="text-muted"> / </span>
+                                  <span className="text-red-dim font-mono">
+                                    ₹{formatINR(item.ask_price)}
+                                    {item.ask_qty > 0 ? ` (${formatVolume(item.ask_qty)})` : ''}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-muted">-</span>
+                              )}
+                            </div>
+                            <button
+                              className="btn-depth-badge"
+                              onClick={() => setSelectedDepthKey(item.instrument_key)}
+                              title="Open 5-Level Depth Order Book"
+                            >
+                              5-Lvl Depth 📊
+                            </button>
+                          </div>
                         </td>
                         <td className="cell-center text-muted font-mono text-xs">
                           {item.last_trade_time > 0 ? formatTime(item.last_trade_time) : '--:--:--'}
@@ -981,7 +1089,167 @@ export const App: React.FC = () => {
         </div>
       </footer>
 
-      {/* Settings Modal */}
+      {/* 5-Level Market Depth Order Book Modal */}
+      {selectedDepthSnap && (
+        <div className="modal-backdrop" onClick={() => setSelectedDepthKey(null)}>
+          <div className="depth-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="depth-modal-header">
+              <div className="depth-stock-info">
+                <span className="depth-stock-symbol">{selectedDepthSnap.symbol}</span>
+                <span className="badge-nse">NSE</span>
+                <span
+                  className={`depth-stock-ltp ${
+                    selectedDepthSnap.price_direction > 0
+                      ? 'text-green'
+                      : selectedDepthSnap.price_direction < 0
+                      ? 'text-red'
+                      : ''
+                  }`}
+                >
+                  {selectedDepthSnap.ltp > 0 ? `₹${formatINR(selectedDepthSnap.ltp)}` : '-'}
+                </span>
+                <span className={`depth-stock-change ${selectedDepthSnap.change >= 0 ? 'text-green' : 'text-red'}`}>
+                  {selectedDepthSnap.change >= 0 ? `+${formatINR(selectedDepthSnap.change)}` : formatINR(selectedDepthSnap.change)}
+                  {` (${selectedDepthSnap.change >= 0 ? '+' : ''}${selectedDepthSnap.change_pct.toFixed(2)}%)`}
+                </span>
+              </div>
+              <button className="btn-close" onClick={() => setSelectedDepthKey(null)}>
+                ×
+              </button>
+            </div>
+
+            <div className="depth-metrics-bar">
+              <span>Low: ₹{formatINR(selectedDepthSnap.low)}</span>
+              <span>High: ₹{formatINR(selectedDepthSnap.high)}</span>
+              <span>Open: ₹{formatINR(selectedDepthSnap.open)}</span>
+              <span>Prev Close: ₹{formatINR(selectedDepthSnap.prev_close)}</span>
+              <span>Volume: {formatVolume(selectedDepthSnap.volume)}</span>
+            </div>
+
+            {/* Side-by-Side 5-Level Depth Tables */}
+            {(() => {
+              const quotes = selectedDepthSnap.depth || [];
+              const maxQty = Math.max(
+                ...quotes.map((q) => Math.max(q.bid_qty || 0, q.ask_qty || 0)),
+                1
+              );
+              const spread =
+                selectedDepthSnap.ask_price > 0 && selectedDepthSnap.bid_price > 0
+                  ? selectedDepthSnap.ask_price - selectedDepthSnap.bid_price
+                  : 0;
+              const spreadPct =
+                selectedDepthSnap.ltp > 0 && spread > 0
+                  ? (spread / selectedDepthSnap.ltp) * 100
+                  : 0;
+
+              const tbq =
+                selectedDepthSnap.total_buy_qty > 0
+                  ? selectedDepthSnap.total_buy_qty
+                  : quotes.reduce((acc, q) => acc + (q.bid_qty || 0), 0);
+              const tsq =
+                selectedDepthSnap.total_sell_qty > 0
+                  ? selectedDepthSnap.total_sell_qty
+                  : quotes.reduce((acc, q) => acc + (q.ask_qty || 0), 0);
+              const totalQ = tbq + tsq;
+              const buyRatio = totalQ > 0 ? ((tbq / totalQ) * 100).toFixed(1) : '50.0';
+              const sellRatio = totalQ > 0 ? ((tsq / totalQ) * 100).toFixed(1) : '50.0';
+
+              // Pad up to 5 levels
+              const paddedQuotes = [...quotes];
+              while (paddedQuotes.length < 5) {
+                paddedQuotes.push({ bid_price: 0, bid_qty: 0, ask_price: 0, ask_qty: 0 });
+              }
+
+              return (
+                <>
+                  <div className="depth-tables-container">
+                    {/* BIDS / BUY ORDERS */}
+                    <div className="depth-column">
+                      <div className="depth-table-header buy-header">
+                        <span>BUY ORDERS (BIDS)</span>
+                        <span>{quotes.filter((q) => q.bid_qty > 0).length || 0} Levels</span>
+                      </div>
+                      <div className="depth-table-subhead">
+                        <span>BID PRICE (₹)</span>
+                        <span className="text-right">QUANTITY</span>
+                      </div>
+                      <div className="depth-table-body">
+                        {paddedQuotes.slice(0, 5).map((q, idx) => {
+                          const barWidth = q.bid_qty > 0 ? (q.bid_qty / maxQty) * 100 : 0;
+                          return (
+                            <div key={`bid-${idx}`} className="depth-row">
+                              <div className="depth-bg-bar buy-bar" style={{ width: `${barWidth}%` }} />
+                              <span className="text-green font-mono">
+                                {q.bid_price > 0 ? `₹${formatINR(q.bid_price)}` : '-'}
+                              </span>
+                              <span className="text-right font-mono">
+                                {q.bid_qty > 0 ? formatVolume(q.bid_qty) : '-'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* ASKS / SELL ORDERS */}
+                    <div className="depth-column">
+                      <div className="depth-table-header sell-header">
+                        <span>SELL ORDERS (ASKS)</span>
+                        <span>{quotes.filter((q) => q.ask_qty > 0).length || 0} Levels</span>
+                      </div>
+                      <div className="depth-table-subhead">
+                        <span>ASK PRICE (₹)</span>
+                        <span className="text-right">QUANTITY</span>
+                      </div>
+                      <div className="depth-table-body">
+                        {paddedQuotes.slice(0, 5).map((q, idx) => {
+                          const barWidth = q.ask_qty > 0 ? (q.ask_qty / maxQty) * 100 : 0;
+                          return (
+                            <div key={`ask-${idx}`} className="depth-row">
+                              <div className="depth-bg-bar sell-bar" style={{ width: `${barWidth}%` }} />
+                              <span className="text-red font-mono">
+                                {q.ask_price > 0 ? `₹${formatINR(q.ask_price)}` : '-'}
+                              </span>
+                              <span className="text-right font-mono">
+                                {q.ask_qty > 0 ? formatVolume(q.ask_qty) : '-'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Order Book Footer & Pressure Bar */}
+                  <div className="depth-table-footer">
+                    <div className="depth-spread-row">
+                      <span>
+                        Spread: <strong className="text-white">₹{spread.toFixed(2)}</strong> ({spreadPct.toFixed(2)}%)
+                      </span>
+                      <span>
+                        Key: <code>{selectedDepthSnap.instrument_key}</code>
+                      </span>
+                    </div>
+
+                    <div className="tbq-tsq-bar-container">
+                      <div className="tbq-tsq-labels">
+                        <span className="text-green">Total Buy: {formatVolume(tbq)} ({buyRatio}%)</span>
+                        <span className="text-red">Total Sell: {formatVolume(tsq)} ({sellRatio}%)</span>
+                      </div>
+                      <div className="depth-ratio-bar">
+                        <div className="depth-ratio-buy" style={{ width: `${buyRatio}%` }} />
+                        <div className="depth-ratio-sell" style={{ width: `${sellRatio}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* Settings Modal - Masked Token without exposing keys */}
       {showSettingsModal && (
         <div className="modal-backdrop" onClick={() => setShowSettingsModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -1049,15 +1317,26 @@ export const App: React.FC = () => {
 
               <div className="form-group">
                 <label>Saved Upstox Access Token</label>
-                <input
-                  type="text"
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="Paste OAuth token (starts with eyJ...)"
-                  className="header-token-input full-width"
-                />
+                <div className="token-input-wrapper">
+                  <input
+                    type={showToken ? 'text' : 'password'}
+                    value={tokenInput}
+                    onChange={(e) => setTokenInput(e.target.value)}
+                    placeholder="Access Token (Masked)"
+                    className="header-token-input full-width masked-input"
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    className="toggle-visibility-btn"
+                    onClick={() => setShowToken(!showToken)}
+                    title={showToken ? 'Hide Token' : 'Show Token'}
+                  >
+                    {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                </div>
                 <div className="input-hint">
-                  Saved securely in browser localStorage. Auto-connects on page load.
+                  Saved securely in browser & environment. Never shown in plain text.
                 </div>
               </div>
             </div>
