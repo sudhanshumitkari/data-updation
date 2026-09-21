@@ -103,7 +103,7 @@ export class UpstoxDirectStreamer {
     return t;
   }
 
-  public async connect(rawToken: string, mode: string = 'full'): Promise<{ status: 'success' | 'error'; message: string }> {
+  public async connect(rawToken: string, mode: string = 'full_d30'): Promise<{ status: 'success' | 'error'; message: string }> {
     const token = UpstoxDirectStreamer.sanitizeToken(rawToken);
     if (!token) {
       this.connectionError = 'Access Token is empty. Please configure your Upstox Access Token.';

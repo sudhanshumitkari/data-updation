@@ -106,6 +106,7 @@ export const App: React.FC = () => {
 
   // Market Depth Order Book Modal selection
   const [selectedDepthKey, setSelectedDepthKey] = useState<string | null>(null);
+  const [depthLevelsCount, setDepthLevelsCount] = useState<number>(15);
 
   const ENV_TOKEN = ((import.meta as any).env?.VITE_UPSTOX_ACCESS_TOKEN || '').trim();
   const getInitialToken = () => localStorage.getItem('upstox_token') || ENV_TOKEN;
@@ -204,7 +205,7 @@ export const App: React.FC = () => {
       localStorage.setItem('upstox_token', token);
 
       if (streamMode === 'direct') {
-        const res = await directStreamer.connect(token, 'full');
+        const res = await directStreamer.connect(token, 'full_d30');
         if (res.status === 'success') {
           setTokenFeedback({ type: 'success', text: 'Connected to Upstox Live WebSocket Feed!' });
           setStatus(directStreamer.getStatus());
@@ -216,7 +217,7 @@ export const App: React.FC = () => {
         const res = await fetch(`${endpoints.apiBase}/api/connect`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ access_token: token, mode: 'full' }),
+          body: JSON.stringify({ access_token: token, mode: 'full_d30' }),
         });
         const data = await res.json();
         if (res.ok && data.status !== 'error') {
@@ -927,7 +928,7 @@ export const App: React.FC = () => {
                               setSelectedDepthKey(item.instrument_key);
                             }}
                           >
-                            📊 View 5-Level Market Depth (Order Book)
+                            📊 View 15-Level Market Depth (Order Book)
                           </button>
                         </div>
 
@@ -1059,9 +1060,9 @@ export const App: React.FC = () => {
                             <button
                               className="btn-depth-badge"
                               onClick={() => setSelectedDepthKey(item.instrument_key)}
-                              title="Open 5-Level Depth Order Book"
+                              title="Open 15-Level Depth Order Book"
                             >
-                              5-Lvl Depth 📊
+                              15-Lvl Depth 📊
                             </button>
                           </div>
                         </td>
@@ -1089,7 +1090,7 @@ export const App: React.FC = () => {
         </div>
       </footer>
 
-      {/* 5-Level Market Depth Order Book Modal */}
+      {/* 15-Level Market Depth Order Book Modal */}
       {selectedDepthSnap && (
         <div className="modal-backdrop" onClick={() => setSelectedDepthKey(null)}>
           <div className="depth-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -1118,6 +1119,26 @@ export const App: React.FC = () => {
               </button>
             </div>
 
+            <div className="depth-modal-controls">
+              <div className="flex-center gap-2">
+                <span className="text-xs text-muted">Order Book Depth:</span>
+                <span className="badge-status online" style={{ padding: '2px 6px', fontSize: '10px' }}>
+                  Full D30 Feed
+                </span>
+              </div>
+              <div className="depth-levels-selector">
+                {[5, 10, 15].map((lvl) => (
+                  <button
+                    key={lvl}
+                    className={`depth-toggle-pill ${depthLevelsCount === lvl ? 'active' : ''}`}
+                    onClick={() => setDepthLevelsCount(lvl)}
+                  >
+                    {lvl} Levels
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="depth-metrics-bar">
               <span>Low: ₹{formatINR(selectedDepthSnap.low)}</span>
               <span>High: ₹{formatINR(selectedDepthSnap.high)}</span>
@@ -1126,9 +1147,10 @@ export const App: React.FC = () => {
               <span>Volume: {formatVolume(selectedDepthSnap.volume)}</span>
             </div>
 
-            {/* Side-by-Side 5-Level Depth Tables */}
+            {/* Side-by-Side Market Depth Tables (Up to 15 Levels) */}
             {(() => {
               const quotes = selectedDepthSnap.depth || [];
+              const targetLevels = depthLevelsCount;
               const maxQty = Math.max(
                 ...quotes.map((q) => Math.max(q.bid_qty || 0, q.ask_qty || 0)),
                 1
@@ -1154,9 +1176,9 @@ export const App: React.FC = () => {
               const buyRatio = totalQ > 0 ? ((tbq / totalQ) * 100).toFixed(1) : '50.0';
               const sellRatio = totalQ > 0 ? ((tsq / totalQ) * 100).toFixed(1) : '50.0';
 
-              // Pad up to 5 levels
+              // Pad quotes array to targetLevels so rows don't collapse when less levels exist
               const paddedQuotes = [...quotes];
-              while (paddedQuotes.length < 5) {
+              while (paddedQuotes.length < targetLevels) {
                 paddedQuotes.push({ bid_price: 0, bid_qty: 0, ask_price: 0, ask_qty: 0 });
               }
 
@@ -1164,21 +1186,23 @@ export const App: React.FC = () => {
                 <>
                   <div className="depth-tables-container">
                     {/* BIDS / BUY ORDERS */}
-                    <div className="depth-column">
+                    <div className="depth-column buy-column">
                       <div className="depth-table-header buy-header">
                         <span>BUY ORDERS (BIDS)</span>
                         <span>{quotes.filter((q) => q.bid_qty > 0).length || 0} Levels</span>
                       </div>
                       <div className="depth-table-subhead">
+                        <span>#</span>
                         <span>BID PRICE (₹)</span>
                         <span className="text-right">QUANTITY</span>
                       </div>
                       <div className="depth-table-body">
-                        {paddedQuotes.slice(0, 5).map((q, idx) => {
+                        {paddedQuotes.slice(0, targetLevels).map((q, idx) => {
                           const barWidth = q.bid_qty > 0 ? (q.bid_qty / maxQty) * 100 : 0;
                           return (
                             <div key={`bid-${idx}`} className="depth-row">
                               <div className="depth-bg-bar buy-bar" style={{ width: `${barWidth}%` }} />
+                              <span className="depth-level-idx">{idx + 1}</span>
                               <span className="text-green font-mono">
                                 {q.bid_price > 0 ? `₹${formatINR(q.bid_price)}` : '-'}
                               </span>
@@ -1192,21 +1216,23 @@ export const App: React.FC = () => {
                     </div>
 
                     {/* ASKS / SELL ORDERS */}
-                    <div className="depth-column">
+                    <div className="depth-column sell-column">
                       <div className="depth-table-header sell-header">
                         <span>SELL ORDERS (ASKS)</span>
                         <span>{quotes.filter((q) => q.ask_qty > 0).length || 0} Levels</span>
                       </div>
                       <div className="depth-table-subhead">
+                        <span>#</span>
                         <span>ASK PRICE (₹)</span>
                         <span className="text-right">QUANTITY</span>
                       </div>
                       <div className="depth-table-body">
-                        {paddedQuotes.slice(0, 5).map((q, idx) => {
+                        {paddedQuotes.slice(0, targetLevels).map((q, idx) => {
                           const barWidth = q.ask_qty > 0 ? (q.ask_qty / maxQty) * 100 : 0;
                           return (
                             <div key={`ask-${idx}`} className="depth-row">
                               <div className="depth-bg-bar sell-bar" style={{ width: `${barWidth}%` }} />
+                              <span className="depth-level-idx">{idx + 1}</span>
                               <span className="text-red font-mono">
                                 {q.ask_price > 0 ? `₹${formatINR(q.ask_price)}` : '-'}
                               </span>

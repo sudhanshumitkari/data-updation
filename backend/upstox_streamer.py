@@ -93,7 +93,7 @@ class UpstoxMarketStreamer:
     # ==========================================
     # Upstox WebSocket Feed Authorization & Connect
     # ==========================================
-    def connect_upstox(self, raw_token: str, mode: str = "full") -> Dict[str, Any]:
+    def connect_upstox(self, raw_token: str, mode: str = "full_d30") -> Dict[str, Any]:
         token = self.sanitize_token(raw_token)
         if not token:
             self.connection_error = "Access Token is empty. Please enter your Upstox Access Token."
