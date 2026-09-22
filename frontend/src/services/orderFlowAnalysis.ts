@@ -180,3 +180,4 @@ export function analyzeOrderFlow(snap: MarketSnapshot): OrderFlowAnalysis | null
     supportResistanceLevel,
   };
 }
+
