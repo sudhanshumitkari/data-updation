@@ -17,7 +17,8 @@ import {
   X,
   Sparkles,
   Eye,
-  EyeOff
+  EyeOff,
+  TrendingUp
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -28,6 +29,7 @@ import type {
 } from './types/market';
 import rawInstruments from './data/instruments.json';
 import { directStreamer } from './services/upstoxDirect';
+import { OrderFlowPage } from './components/OrderFlowPage';
 import './App.css';
 
 // Dynamic endpoint resolution (supports Vercel, custom backend URL, or local)
@@ -98,6 +100,7 @@ export const App: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [viewMode, setViewMode] = useState<'card' | 'table'>(() => (window.innerWidth < 768 ? 'card' : 'table'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'market' | 'signals'>('market');
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
 
@@ -565,25 +568,47 @@ export const App: React.FC = () => {
 
         {/* Header Right Actions */}
         <div className="header-actions">
-          {/* View Mode Switcher (Card vs Table) */}
-          <div className="view-mode-toggle">
+          {/* Main Navigation: Watchlist vs Order Flow Signals */}
+          <div className="page-nav-toggle hide-on-tiny">
             <button
-              className={`mode-btn ${viewMode === 'card' ? 'active' : ''}`}
-              onClick={() => setViewMode('card')}
-              title="Mobile Card View"
+              className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
+              onClick={() => setActiveTab('market')}
+              title="All 831 Instruments Watchlist"
             >
-              <LayoutGrid size={15} />
-              <span className="btn-label">Cards</span>
+              <BarChart3 size={14} />
+              <span>Watchlist</span>
             </button>
             <button
-              className={`mode-btn ${viewMode === 'table' ? 'active' : ''}`}
-              onClick={() => setViewMode('table')}
-              title="Continuous Table View"
+              className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
+              onClick={() => setActiveTab('signals')}
+              title="Classified Upside vs Downside Market Depth Signals"
             >
-              <TableIcon size={15} />
-              <span className="btn-label">Table</span>
+              <TrendingUp size={14} />
+              <span>Order Flow Signals</span>
             </button>
           </div>
+
+          {/* View Mode Switcher (Card vs Table) */}
+          {activeTab === 'market' && (
+            <div className="view-mode-toggle">
+              <button
+                className={`mode-btn ${viewMode === 'card' ? 'active' : ''}`}
+                onClick={() => setViewMode('card')}
+                title="Mobile Card View"
+              >
+                <LayoutGrid size={15} />
+                <span className="btn-label">Cards</span>
+              </button>
+              <button
+                className={`mode-btn ${viewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setViewMode('table')}
+                title="Continuous Table View"
+              >
+                <TableIcon size={15} />
+                <span className="btn-label">Table</span>
+              </button>
+            </div>
+          )}
 
           {/* Desktop Token Connector - Masked without showing raw key on UI */}
           {status.is_connected ? (
@@ -655,6 +680,32 @@ export const App: React.FC = () => {
       {mobileMenuOpen && (
         <div className="mobile-drawer">
           <div className="mobile-drawer-section">
+            <div className="drawer-label">Navigate Page</div>
+            <div className="page-nav-toggle full-width" style={{ marginBottom: '12px', display: 'flex' }}>
+              <button
+                className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => {
+                  setActiveTab('market');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <BarChart3 size={14} />
+                <span>Watchlist</span>
+              </button>
+              <button
+                className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => {
+                  setActiveTab('signals');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <TrendingUp size={14} />
+                <span>Order Flow Signals</span>
+              </button>
+            </div>
+
             <div className="drawer-label">Upstox Access Key</div>
             <div className="token-input-wrapper">
               <Key size={14} className="text-muted input-icon" />
@@ -731,8 +782,11 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Responsive KPI Strip (Swipeable on Mobile) */}
-      <section className="kpi-strip">
+      {/* Page Content: Watchlist View vs Order Flow Signals View */}
+      {activeTab === 'market' ? (
+        <>
+          {/* Responsive KPI Strip (Swipeable on Mobile) */}
+          <section className="kpi-strip">
         <div className="kpi-card">
           <div className="kpi-label">Market Feed</div>
           <div className="kpi-value text-cyan">{streamMode === 'direct' ? 'Direct Upstox' : 'C++ Engine'}</div>
@@ -1106,11 +1160,28 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
+        </>
+      ) : (
+        <OrderFlowPage
+          snapshots={snapshots}
+          onSelectDepth={(key) => setSelectedDepthKey(key)}
+          formatINR={formatINR}
+          formatVolume={formatVolume}
+        />
+      )}
 
       {/* Terminal Footer */}
       <footer className="terminal-footer">
         <div className="text-muted text-xs">
-          Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
+          {activeTab === 'market' ? (
+            <>
+              Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
+            </>
+          ) : (
+            <>
+              Order Flow Predictor &bull; Real-Time Market Depth &amp; Big Order Wall Analysis
+            </>
+          )}
         </div>
         <div className="flex-center gap-2 text-xs text-muted">
           <span>{streamMode === 'direct' ? 'Direct Upstox WebSocket (Vercel Native)' : 'C++ Backend Engine'}</span>
