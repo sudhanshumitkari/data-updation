@@ -8,8 +8,7 @@ import {
   Eye,
   Layers,
   Sparkles,
-  Info,
-  Wallet
+  Info
 } from 'lucide-react';
 import type { MarketSnapshot } from '../types/market';
 import { analyzeOrderFlow, type OrderFlowAnalysis } from '../services/orderFlowAnalysis';
@@ -17,7 +16,6 @@ import { analyzeOrderFlow, type OrderFlowAnalysis } from '../services/orderFlowA
 interface OrderFlowPageProps {
   snapshots: Map<string, MarketSnapshot>;
   onSelectDepth: (instrumentKey: string) => void;
-  onTradeStock?: (instrumentKey: string) => void;
   formatINR: (val: number) => string;
   formatVolume: (vol: number) => string;
 }
@@ -28,7 +26,6 @@ type OrderFlowSort = 'confidence' | 'change_pct' | 'big_qty' | 'volume';
 export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
   snapshots,
   onSelectDepth,
-  onTradeStock,
   formatINR,
   formatVolume,
 }) => {
@@ -339,26 +336,13 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
                     <span className="support-badge text-green">
                       {item.supportResistanceLevel}
                     </span>
-                    <div className="flex-center gap-2">
-                      {onTradeStock && (
-                        <button
-                          className="btn-inspect-depth"
-                          style={{ borderColor: 'rgba(0, 230, 118, 0.4)', color: '#00e676' }}
-                          onClick={() => onTradeStock(item.instrument_key)}
-                          title="Place Virtual Order on this Stock"
-                        >
-                          <Wallet size={12} />
-                          <span>Trade</span>
-                        </button>
-                      )}
-                      <button
-                        className="btn-inspect-depth"
-                        onClick={() => onSelectDepth(item.instrument_key)}
-                      >
-                        <Eye size={12} />
-                        <span>Depth</span>
-                      </button>
-                    </div>
+                    <button
+                      className="btn-inspect-depth"
+                      onClick={() => onSelectDepth(item.instrument_key)}
+                    >
+                      <Eye size={12} />
+                      <span>Inspect 15-Lvl Depth</span>
+                    </button>
                   </div>
                 </div>
               ))
@@ -480,26 +464,13 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
                     <span className="support-badge text-red">
                       {item.supportResistanceLevel}
                     </span>
-                    <div className="flex-center gap-2">
-                      {onTradeStock && (
-                        <button
-                          className="btn-inspect-depth"
-                          style={{ borderColor: 'rgba(255, 51, 102, 0.4)', color: '#ff3366' }}
-                          onClick={() => onTradeStock(item.instrument_key)}
-                          title="Place Virtual Order on this Stock"
-                        >
-                          <Wallet size={12} />
-                          <span>Trade</span>
-                        </button>
-                      )}
-                      <button
-                        className="btn-inspect-depth"
-                        onClick={() => onSelectDepth(item.instrument_key)}
-                      >
-                        <Eye size={12} />
-                        <span>Depth</span>
-                      </button>
-                    </div>
+                    <button
+                      className="btn-inspect-depth"
+                      onClick={() => onSelectDepth(item.instrument_key)}
+                    >
+                      <Eye size={12} />
+                      <span>Inspect 15-Lvl Depth</span>
+                    </button>
                   </div>
                 </div>
               ))
