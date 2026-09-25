@@ -18,7 +18,8 @@ import {
   Sparkles,
   Eye,
   EyeOff,
-  TrendingUp
+  TrendingUp,
+  Wallet
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -27,9 +28,12 @@ import type {
   SortDirection,
   FilterCategory,
 } from './types/market';
+import type { PaperTradingAccount } from './types/trading';
 import rawInstruments from './data/instruments.json';
 import { directStreamer } from './services/upstoxDirect';
 import { OrderFlowPage } from './components/OrderFlowPage';
+import { PaperTradingPage } from './components/PaperTradingPage';
+import { PaperTradingService } from './services/paperTradingService';
 import './App.css';
 
 // Dynamic endpoint resolution (supports Vercel, custom backend URL, or local)
@@ -100,7 +104,9 @@ export const App: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [viewMode, setViewMode] = useState<'card' | 'table'>(() => (window.innerWidth < 768 ? 'card' : 'table'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'market' | 'signals'>('market');
+  const [activeTab, setActiveTab] = useState<'market' | 'signals' | 'trade'>('market');
+  const [paperAccount, setPaperAccount] = useState<PaperTradingAccount>(() => PaperTradingService.getAccount());
+  const [tradePrefillKey, setTradePrefillKey] = useState<string | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
 
@@ -435,6 +441,18 @@ export const App: React.FC = () => {
     };
   }, [selectedDepthKey, streamMode, endpoints.apiBase]);
 
+  // Automated Target Price & Stop Loss Exit Evaluator for Virtual Paper Trading
+  useEffect(() => {
+    if (paperAccount.positions.length === 0 && paperAccount.pending_orders.length === 0) return;
+    const { updatedAccount, exits, filledOrders } = PaperTradingService.evaluateLiveTicks(
+      paperAccount,
+      snapshots
+    );
+    if (exits.length > 0 || filledOrders.length > 0) {
+      setPaperAccount(updatedAccount);
+    }
+  }, [snapshots, paperAccount]);
+
   // Live Statistics
   const stats = useMemo(() => {
     let gainers = 0;
@@ -586,6 +604,15 @@ export const App: React.FC = () => {
               <TrendingUp size={14} />
               <span>Order Flow Signals</span>
             </button>
+            <button
+              className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
+              onClick={() => setActiveTab('trade')}
+              title="Virtual Paper Trading with Dummy Money & Target Exits"
+            >
+              <Wallet size={14} />
+              <span>Paper Trading</span>
+              <span className="badge-demo-mode" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
+            </button>
           </div>
 
           {/* View Mode Switcher (Card vs Table) */}
@@ -702,7 +729,18 @@ export const App: React.FC = () => {
                 }}
               >
                 <TrendingUp size={14} />
-                <span>Order Flow Signals</span>
+                <span>Signals</span>
+              </button>
+              <button
+                className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => {
+                  setActiveTab('trade');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <Wallet size={14} />
+                <span>Paper Trade</span>
               </button>
             </div>
 
@@ -1003,15 +1041,31 @@ export const App: React.FC = () => {
                             </div>
                           )}
 
-                          <button
-                            className="btn-open-depth-modal"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedDepthKey(item.instrument_key);
-                            }}
-                          >
-                            📊 View 15-Level Market Depth (Order Book)
-                          </button>
+                          <div className="flex-center gap-2" style={{ marginTop: '6px' }}>
+                            <button
+                              className="btn-open-depth-modal"
+                              style={{ flex: 1, background: 'linear-gradient(135deg, rgba(0, 210, 255, 0.2), rgba(0, 112, 243, 0.25))', borderColor: 'rgba(0, 210, 255, 0.4)', color: '#00d2ff' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setTradePrefillKey(item.instrument_key);
+                                setActiveTab('trade');
+                              }}
+                              title="Trade with Dummy Money"
+                            >
+                              <Wallet size={12} />
+                              <span>Trade (Virtual)</span>
+                            </button>
+                            <button
+                              className="btn-open-depth-modal"
+                              style={{ flex: 1 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDepthKey(item.instrument_key);
+                              }}
+                            >
+                              📊 15-Lvl Depth
+                            </button>
+                          </div>
                         </div>
 
                         <div className="drawer-footer">
@@ -1141,6 +1195,17 @@ export const App: React.FC = () => {
                             </div>
                             <button
                               className="btn-depth-badge"
+                              style={{ borderColor: 'rgba(0, 210, 255, 0.4)', color: '#00d2ff', marginRight: '4px' }}
+                              onClick={() => {
+                                setTradePrefillKey(item.instrument_key);
+                                setActiveTab('trade');
+                              }}
+                              title="Trade with Dummy Money"
+                            >
+                              Trade ⚡
+                            </button>
+                            <button
+                              className="btn-depth-badge"
                               onClick={() => setSelectedDepthKey(item.instrument_key)}
                               title="Open 15-Level Depth Order Book"
                             >
@@ -1161,12 +1226,25 @@ export const App: React.FC = () => {
         )}
       </main>
         </>
-      ) : (
+      ) : activeTab === 'signals' ? (
         <OrderFlowPage
           snapshots={snapshots}
           onSelectDepth={(key) => setSelectedDepthKey(key)}
+          onTradeStock={(key) => {
+            setTradePrefillKey(key);
+            setActiveTab('trade');
+          }}
           formatINR={formatINR}
           formatVolume={formatVolume}
+        />
+      ) : (
+        <PaperTradingPage
+          snapshots={snapshots}
+          account={paperAccount}
+          onUpdateAccount={setPaperAccount}
+          formatINR={formatINR}
+          formatVolume={formatVolume}
+          initialStockKey={tradePrefillKey}
         />
       )}
 
@@ -1177,9 +1255,13 @@ export const App: React.FC = () => {
             <>
               Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
             </>
-          ) : (
+          ) : activeTab === 'signals' ? (
             <>
               Order Flow Predictor &bull; Real-Time Market Depth &amp; Big Order Wall Analysis
+            </>
+          ) : (
+            <>
+              Virtual Paper Trading Terminal &bull; Simulated Orders &amp; Automated Target Exits (₹10L Demo)
             </>
           )}
         </div>
