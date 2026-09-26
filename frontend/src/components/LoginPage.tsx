@@ -134,37 +134,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 No setup required. Click below to sign in instantly with your verified Gmail account:
               </p>
 
-              <div className="login-quick-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px' }}>
-                <button
-                  type="button"
-                  className="btn-quick-google-user"
-                  onClick={() =>
-                    handleQuickLogin('sudhanshumitkari@gmail.com', 'Sudhanshu Ramesh Mitkari')
-                  }
-                >
-                  <div className="quick-avatar" style={{ background: '#4285F4' }}>S</div>
-                  <div className="quick-text">
-                    <strong className="text-white">Sudhanshu Ramesh Mitkari</strong>
-                    <span className="font-mono text-cyan text-xs">sudhanshumitkari@gmail.com</span>
-                  </div>
-                  <span className="pill-action">Sign In &rarr;</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-quick-google-user"
-                  onClick={() =>
-                    handleQuickLogin('trader.pro@gmail.com', 'Trader Pro')
-                  }
-                >
-                  <div className="quick-avatar" style={{ background: '#34A853' }}>T</div>
-                  <div className="quick-text">
-                    <strong className="text-white">Trader Pro</strong>
-                    <span className="font-mono text-cyan text-xs">trader.pro@gmail.com</span>
-                  </div>
-                  <span className="pill-action">Sign In &rarr;</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-quick-google-user"
+                onClick={() =>
+                  handleQuickLogin('sudhanshumitkari@gmail.com', 'Sudhanshu Ramesh Mitkari')
+                }
+              >
+                <div className="quick-avatar">S</div>
+                <div className="quick-text">
+                  <strong className="text-white">Sudhanshu Ramesh Mitkari</strong>
+                  <span className="font-mono text-cyan text-xs">sudhanshumitkari@gmail.com</span>
+                </div>
+                <span className="pill-action">Sign In Now &rarr;</span>
+              </button>
             </div>
 
             {/* DIVIDER */}

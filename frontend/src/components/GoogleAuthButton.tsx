@@ -1,12 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { LogOut, ChevronDown, User, ShoppingBag, ShieldCheck } from 'lucide-react';
+import { LogOut, ChevronDown, User, ShoppingBag } from 'lucide-react';
 import type { GoogleUser } from '../types/auth';
 
 interface GoogleAuthButtonProps {
   user: GoogleUser | null;
   onOpenLoginModal: () => void;
   onLogout: () => void;
-  onViewAccount?: () => void;
   orderCount?: number;
 }
 
@@ -14,7 +13,6 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
   user,
   onOpenLoginModal,
   onLogout,
-  onViewAccount,
   orderCount = 0,
 }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -67,7 +65,7 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
         type="button"
         className="google-profile-btn"
         onClick={() => setDropdownOpen(!dropdownOpen)}
-        title={`${user.name} (${user.email})`}
+        title={user.email}
       >
         <div className="google-avatar-wrapper">
           {user.picture ? (
@@ -77,12 +75,12 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
               <User size={14} />
             </div>
           )}
-          <span className="online-indicator" title="Connected & Active" />
+          <span className="online-indicator" />
         </div>
         <div className="google-user-meta hide-on-mobile">
           <span className="google-user-name">{user.name.split(' ')[0]}</span>
           {orderCount > 0 && (
-            <span className="google-order-pill" title={`${orderCount} orders placed under this account`}>
+            <span className="google-order-pill" title={`${orderCount} orders placed`}>
               {orderCount}
             </span>
           )}
@@ -101,31 +99,18 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
               )}
             </div>
             <div className="dropdown-info">
-              <div className="dropdown-name" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span>{user.name}</span>
-                <span title="Google Verified" style={{ display: 'inline-flex' }}>
-                  <ShieldCheck size={13} className="text-green" />
-                </span>
-              </div>
+              <div className="dropdown-name">{user.name}</div>
               <div className="dropdown-email">{user.email}</div>
             </div>
           </div>
 
           <div className="dropdown-divider" />
 
-          <button
-            type="button"
-            className="dropdown-item clickable"
-            onClick={() => {
-              setDropdownOpen(false);
-              if (onViewAccount) onViewAccount();
-            }}
-            style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer' }}
-          >
+          <div className="dropdown-item static">
             <ShoppingBag size={14} className="text-cyan" />
             <span>My Placed Orders</span>
             <span className="badge-count">{orderCount}</span>
-          </button>
+          </div>
 
           <div className="dropdown-divider" />
 
@@ -136,7 +121,6 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
               setDropdownOpen(false);
               onLogout();
             }}
-            style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer' }}
           >
             <LogOut size={14} className="text-red" />
             <span>Sign Out</span>
