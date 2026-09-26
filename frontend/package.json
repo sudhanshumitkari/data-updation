@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1141.0",
     "lucide-react": "^1.47.0",
     "protobufjs": "^8.8.0",
     "react": "^19.2.8",
