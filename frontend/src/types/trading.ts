@@ -14,10 +14,7 @@ export interface PaperOrder {
   target_price?: number;
   stop_loss?: number;
   created_at: number;
-  status: 'PENDING' | 'OPEN' | 'CLOSED' | 'CANCELLED';
-  user_email?: string;
-  user_name?: string;
-  user_picture?: string;
+  status: 'PENDING' | 'OPEN' | 'CLOSED';
 }
 
 export interface PaperPosition {
@@ -31,9 +28,6 @@ export interface PaperPosition {
   stop_loss?: number;
   opened_at: number;
   invested_amount: number;
-  user_email?: string;
-  user_name?: string;
-  user_picture?: string;
 }
 
 export interface ClosedTrade {
@@ -51,13 +45,9 @@ export interface ClosedTrade {
   exit_reason: 'TARGET_HIT' | 'STOP_LOSS_HIT' | 'MANUAL_EXIT';
   opened_at: number;
   closed_at: number;
-  user_email?: string;
-  user_name?: string;
-  user_picture?: string;
 }
 
 export interface PaperTradingAccount {
-  user_email?: string;
   initial_balance: number;
   cash_balance: number;
   realized_pnl: number;

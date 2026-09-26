@@ -14,7 +14,6 @@ import {
   Play,
   Search,
   Zap,
-  Activity,
 } from 'lucide-react';
 import type { MarketSnapshot } from '../types/market';
 import type {
@@ -22,9 +21,7 @@ import type {
   OrderType,
   PaperTradingAccount,
   PaperPosition,
-  PaperOrder,
 } from '../types/trading';
-import type { GoogleUser } from '../types/auth';
 import { PaperTradingService } from '../services/paperTradingService';
 import rawInstruments from '../data/instruments.json';
 
@@ -35,10 +32,6 @@ interface PaperTradingPageProps {
   formatINR: (val: number) => string;
   formatVolume: (vol: number) => string;
   initialStockKey?: string | null;
-  currentUser?: GoogleUser | null;
-  onOpenGoogleLogin?: () => void;
-  globalOrders?: PaperOrder[];
-  apiBase?: string;
 }
 
 export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
@@ -47,10 +40,6 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
   onUpdateAccount,
   formatINR,
   initialStockKey,
-  currentUser,
-  onOpenGoogleLogin,
-  globalOrders = [],
-  apiBase,
 }) => {
   // Order Form State
   const [selectedKey, setSelectedKey] = useState<string>(() => {
@@ -70,8 +59,7 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
   const [orderFeedback, setOrderFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Active Bottom Tab
-  const [activeBottomTab, setActiveBottomTab] = useState<'positions' | 'pending' | 'history' | 'feed'>('positions');
-  const [feedFilter, setFeedFilter] = useState<'all' | 'mine'>('all');
+  const [activeBottomTab, setActiveBottomTab] = useState<'positions' | 'pending' | 'history'>('positions');
 
   // Currently selected stock snapshot
   const activeSnap = useMemo(() => {
@@ -222,10 +210,6 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
       target_price: numTarget > 0 ? numTarget : undefined,
       stop_loss: numStopLoss > 0 ? numStopLoss : undefined,
       currentLtp: activeSnap.ltp,
-      user_email: currentUser?.email,
-      user_name: currentUser?.name,
-      user_picture: currentUser?.picture,
-      apiBase,
     });
 
     if (res.success) {
@@ -242,20 +226,20 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
   const handleManualExit = (position: PaperPosition) => {
     const snap = snapshots.get(position.instrument_key);
     const exitPrice = snap && snap.ltp > 0 ? snap.ltp : position.entry_price;
-    const updated = PaperTradingService.closePosition(account, position.id, exitPrice, 'MANUAL_EXIT', apiBase);
+    const updated = PaperTradingService.closePosition(account, position.id, exitPrice, 'MANUAL_EXIT');
     onUpdateAccount(updated);
   };
 
   // Cancel pending limit order
   const handleCancelOrder = (orderId: string) => {
-    const updated = PaperTradingService.cancelPendingOrder(account, orderId, apiBase);
+    const updated = PaperTradingService.cancelPendingOrder(account, orderId);
     onUpdateAccount(updated);
   };
 
   // Reset account balance
   const handleResetBalance = () => {
     if (window.confirm('Are you sure you want to reset your Paper Trading account? This will restore dummy cash to ₹10,00,000 and clear all open positions.')) {
-      const fresh = PaperTradingService.resetAccount(currentUser?.email);
+      const fresh = PaperTradingService.resetAccount();
       onUpdateAccount(fresh);
       setOrderFeedback({ type: 'success', text: 'Paper trading account reset to ₹10,00,000 dummy cash.' });
       setTimeout(() => setOrderFeedback(null), 4000);
@@ -264,72 +248,6 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
 
   return (
     <div className="paper-trading-page">
-      {/* Google User Authentication Banner */}
-      {currentUser ? (
-        <div className="google-session-bar">
-          <div className="google-session-info">
-            {currentUser.picture ? (
-              <img
-                src={currentUser.picture}
-                alt={currentUser.name}
-                className="google-session-avatar"
-              />
-            ) : (
-              <div className="google-session-initial">
-                {(currentUser.name || 'G').charAt(0).toUpperCase()}
-              </div>
-            )}
-            <div>
-              <div className="google-session-title">
-                <span className="font-semibold text-white">{currentUser.name}</span>
-                <span className="google-email-chip font-mono">{currentUser.email}</span>
-                <span className="google-status-pill">
-                  <CheckCircle2 size={12} className="text-green" />
-                  <span>Google Account Linked</span>
-                </span>
-              </div>
-              <p className="text-xs text-muted">
-                All placed orders are automatically synchronized to this Gmail login across all devices.
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="google-login-callout">
-          <div className="google-callout-text">
-            <svg width="22" height="22" viewBox="0 0 24 24" className="google-icon-svg">
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-              />
-            </svg>
-            <div>
-              <strong className="text-white">Sign in with Google</strong>
-              <p className="text-xs text-muted">
-                Log in via Google Gmail to save your orders and see orders placed by anyone in real time.
-              </p>
-            </div>
-          </div>
-          {onOpenGoogleLogin && (
-            <button type="button" className="btn-callout-login" onClick={onOpenGoogleLogin}>
-              Sign in with Google
-            </button>
-          )}
-        </div>
-      )}
-
       {/* Portfolio Header Bar */}
       <div className="paper-portfolio-header">
         <div className="portfolio-stat-main">
@@ -751,14 +669,6 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
               <Play size={14} />
               <span>Closed Trades ({account.closed_trades.length})</span>
             </button>
-            <button
-              className={`records-tab-btn tab-feed ${activeBottomTab === 'feed' ? 'active' : ''}`}
-              onClick={() => setActiveBottomTab('feed')}
-            >
-              <Activity size={14} />
-              <span>Live Order Feed ({globalOrders.length})</span>
-              <span className="live-indicator-dot" />
-            </button>
           </div>
 
           <div className="records-content-body">
@@ -1020,166 +930,6 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
                     );
                   })
                 )}
-              </div>
-            )}
-
-            {/* TAB 4: ALL LIVE ORDERS (GLOBAL FEED) */}
-            {activeBottomTab === 'feed' && (
-              <div className="global-feed-container">
-                <div className="feed-header-bar">
-                  <div className="flex-center gap-2">
-                    <span className="feed-pulse-indicator" />
-                    <div>
-                      <strong className="text-white text-sm">Live Order Feed (All Users)</strong>
-                      <p className="text-xs text-muted">
-                        Whenever anyone places an order anywhere, it shows on this screen in real time.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="feed-filter-toggle">
-                    <button
-                      type="button"
-                      className={`filter-btn ${feedFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setFeedFilter('all')}
-                    >
-                      All Orders ({globalOrders.length})
-                    </button>
-                    {currentUser && (
-                      <button
-                        type="button"
-                        className={`filter-btn ${feedFilter === 'mine' ? 'active' : ''}`}
-                        onClick={() => setFeedFilter('mine')}
-                      >
-                        Only My Orders (
-                        {
-                          globalOrders.filter(
-                            (o) => o.user_email?.toLowerCase() === currentUser.email.toLowerCase()
-                          ).length
-                        }
-                        )
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {(() => {
-                  const filtered =
-                    feedFilter === 'mine' && currentUser
-                      ? globalOrders.filter(
-                          (o) => o.user_email?.toLowerCase() === currentUser.email.toLowerCase()
-                        )
-                      : globalOrders;
-
-                  if (filtered.length === 0) {
-                    return (
-                      <div className="empty-records-box">
-                        <Activity size={32} className="text-muted" />
-                        <p>No orders placed yet.</p>
-                        <span className="text-xs text-muted">
-                          {feedFilter === 'mine'
-                            ? 'You have not placed any orders yet. Place an order on the left!'
-                            : 'Place a Market or Limit order above to see it appear here immediately.'}
-                        </span>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div className="feed-list">
-                      {filtered.map((ord) => {
-                        const isMine =
-                          currentUser &&
-                          ord.user_email?.toLowerCase() === currentUser.email.toLowerCase();
-                        const timeStr = new Date(ord.created_at).toLocaleTimeString('en-IN', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                          hour12: true,
-                        });
-
-                        return (
-                          <div
-                            key={ord.id}
-                            className={`feed-order-card ${isMine ? 'feed-card-mine' : ''}`}
-                          >
-                            <div className="feed-card-top">
-                              <div className="flex-center gap-2">
-                                {ord.user_picture ? (
-                                  <img
-                                    src={ord.user_picture}
-                                    alt={ord.user_name || ''}
-                                    className="feed-user-avatar"
-                                  />
-                                ) : (
-                                  <div className="feed-user-initial">
-                                    {(ord.user_name || ord.user_email || 'T')
-                                      .charAt(0)
-                                      .toUpperCase()}
-                                  </div>
-                                )}
-                                <div className="feed-user-text">
-                                  <div className="flex-center gap-1">
-                                    <strong className="text-white text-xs">
-                                      {ord.user_name || ord.user_email?.split('@')[0] || 'Trader'}
-                                    </strong>
-                                    {isMine && <span className="chip-you">You</span>}
-                                  </div>
-                                  <span className="feed-user-email font-mono">
-                                    {ord.user_email || 'guest@market.local'}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="flex-center gap-2">
-                                <span
-                                  className={`order-status-badge status-${ord.status.toLowerCase()}`}
-                                >
-                                  {ord.status}
-                                </span>
-                                <span className="feed-order-time font-mono text-xs">{timeStr}</span>
-                              </div>
-                            </div>
-
-                            <div className="feed-card-body">
-                              <div className="flex-center gap-2">
-                                <span
-                                  className={`pos-side-badge ${
-                                    ord.side === 'BUY' ? 'badge-buy' : 'badge-sell'
-                                  }`}
-                                >
-                                  {ord.side}
-                                </span>
-                                <strong className="feed-symbol">{ord.symbol}</strong>
-                                <span className="badge-type">{ord.order_type}</span>
-                                <span className="feed-qty">{ord.quantity} Shares</span>
-                              </div>
-
-                              <div className="feed-price font-mono">
-                                @ ₹{formatINR(ord.entry_price)}
-                              </div>
-                            </div>
-
-                            {(ord.target_price || ord.stop_loss) && (
-                              <div className="feed-card-footer">
-                                {ord.target_price && (
-                                  <span className="text-green text-xs font-mono flex-center gap-1">
-                                    <Target size={11} /> Target: ₹{formatINR(ord.target_price)}
-                                  </span>
-                                )}
-                                {ord.stop_loss && (
-                                  <span className="text-red text-xs font-mono flex-center gap-1">
-                                    <Shield size={11} /> Stop Loss: ₹{formatINR(ord.stop_loss)}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
               </div>
             )}
           </div>

@@ -135,8 +135,6 @@ def disconnect_upstox():
     streamer.disconnect_upstox()
     return {"status": "success", "message": "Disconnected from Upstox."}
 
-from orders_manager import orders_manager
-
 class ChangeModeRequest(BaseModel):
     instrument_keys: List[str]
     mode: str = "full_d30"
@@ -145,71 +143,6 @@ class ChangeModeRequest(BaseModel):
 def change_mode_endpoint(req: ChangeModeRequest):
     streamer.change_mode(req.instrument_keys, mode=req.mode)
     return {"status": "success"}
-
-async def broadcast_order_event(event_type: str, data: Any):
-    """Broadcast an order event to all connected WebSocket clients."""
-    if not connected_clients:
-        return
-    payload = json.dumps({
-        "type": event_type,
-        "data": data,
-        "timestamp": int(time.time() * 1000)
-    })
-    dead = set()
-    for ws in connected_clients:
-        try:
-            await ws.send_text(payload)
-        except Exception:
-            dead.add(ws)
-    for ws in dead:
-        connected_clients.remove(ws)
-
-@app.get("/api/orders")
-def get_all_orders(email: str = None):
-    return orders_manager.get_orders(email)
-
-@app.post("/api/orders")
-async def place_order_endpoint(order: Dict[str, Any]):
-    saved = orders_manager.add_order(order)
-    logger.info(f"New Order Placed: {saved.get('symbol')} {saved.get('side')} by {saved.get('user_email')}")
-    await broadcast_order_event("order_placed", saved)
-    return {"status": "success", "order": saved}
-
-@app.post("/api/orders/close")
-async def close_order_endpoint(req: Dict[str, Any]):
-    order_id = req.get("order_id")
-    exit_price = float(req.get("exit_price", 0))
-    exit_reason = req.get("exit_reason", "MANUAL_EXIT")
-    closed = orders_manager.close_order(order_id, exit_price, exit_reason)
-    if closed:
-        logger.info(f"Order Closed: {closed.get('symbol')} pnl: {closed.get('pnl')}")
-        await broadcast_order_event("order_closed", closed)
-        return {"status": "success", "order": closed}
-    raise HTTPException(status_code=404, detail="Order not found")
-
-@app.post("/api/orders/cancel")
-async def cancel_order_endpoint(req: Dict[str, Any]):
-    order_id = req.get("order_id")
-    canceled = orders_manager.cancel_order(order_id)
-    if canceled:
-        await broadcast_order_event("order_canceled", canceled)
-        return {"status": "success", "order": canceled}
-    raise HTTPException(status_code=404, detail="Order not found")
-
-@app.get("/api/account")
-def get_user_account_endpoint(email: str):
-    acct = orders_manager.get_account(email)
-    return acct if acct else {}
-
-@app.post("/api/account/sync")
-def sync_user_account_endpoint(req: Dict[str, Any]):
-    email = req.get("email")
-    account = req.get("account")
-    if not email:
-        raise HTTPException(status_code=400, detail="User email required")
-    orders_manager.save_account(email, account)
-    return {"status": "success"}
-
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
