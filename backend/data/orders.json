@@ -1,0 +1,18 @@
+[
+  {
+    "id": "ord-1790429910326",
+    "instrument_key": "",
+    "symbol": "RELIANCE",
+    "side": "BUY",
+    "order_type": "MARKET",
+    "quantity": 10.0,
+    "entry_price": 2950.0,
+    "target_price": null,
+    "stop_loss": null,
+    "created_at": 1790429910326,
+    "status": "OPEN",
+    "user_email": "sudhanshumitkari@gmail.com",
+    "user_name": "Sudhanshu Ramesh Mitkari",
+    "user_picture": null
+  }
+]
