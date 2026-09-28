@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { LogOut, ChevronDown, ShoppingBag, ShieldCheck, X } from 'lucide-react';
 import type { User } from '../../types/auth';
 
@@ -16,30 +16,53 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   orderCount = 0,
 }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({ top: 50, right: 12 });
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const updatePosition = useCallback(() => {
+    if (buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const rightDistance = Math.max(10, window.innerWidth - rect.right);
+      setMenuCoords({
+        top: Math.round(rect.bottom + 6),
+        right: Math.round(rightDistance),
+      });
+    }
+  }, []);
+
+  const handleToggle = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!dropdownOpen) {
+      updatePosition();
+      setDropdownOpen(true);
+    } else {
+      setDropdownOpen(false);
+    }
+  };
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
-      }
+    if (!dropdownOpen) return;
+    const handleScrollOrResize = () => {
+      updatePosition();
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
     };
-  }, []);
+  }, [dropdownOpen, updatePosition]);
 
   if (!user) return null;
 
   return (
-    <div className="user-menu-container" ref={containerRef}>
+    <div className="user-menu-container">
       <button
+        ref={buttonRef}
         type="button"
         className="user-profile-trigger-btn"
-        onClick={() => setDropdownOpen(!dropdownOpen)}
+        onClick={handleToggle}
         title={`${user.name} (${user.email})`}
       >
         <div className="user-avatar-wrapper">
@@ -61,25 +84,37 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             </span>
           )}
         </div>
-        <ChevronDown size={14} className="dropdown-chevron hide-on-mobile" />
+        <ChevronDown size={14} className="dropdown-chevron" />
       </button>
 
       {dropdownOpen && (
         <>
           <div
             className="user-dropdown-backdrop"
-            onClick={() => setDropdownOpen(false)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setDropdownOpen(false);
+            }}
             aria-hidden="true"
           />
-          <div className="user-dropdown-menu">
+          <div
+            className="user-dropdown-menu"
+            style={{
+              position: 'fixed',
+              top: `${menuCoords.top}px`,
+              right: `${menuCoords.right}px`,
+              zIndex: 100000,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="user-dropdown-header">
               <div className="user-dropdown-header-top">
                 <div className="dropdown-user-name">{user.name}</div>
                 <button
                   type="button"
-                  className="dropdown-close-btn show-on-mobile"
+                  className="dropdown-close-btn"
                   onClick={() => setDropdownOpen(false)}
-                  aria-label="Close profile menu"
+                  aria-label="Close"
                 >
                   <X size={14} />
                 </button>

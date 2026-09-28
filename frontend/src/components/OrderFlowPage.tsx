@@ -36,6 +36,11 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
   const [confidenceFilter, setConfidenceFilter] = useState<ConfidenceFilter>('ALL');
   const [sortField, setSortField] = useState<OrderFlowSort>('confidence');
   const [mobileColumnTab, setMobileColumnTab] = useState<'UP' | 'DOWN'>('UP');
+  const [displayLimit, setDisplayLimit] = useState(25);
+
+  React.useEffect(() => {
+    setDisplayLimit(25);
+  }, [searchQuery, confidenceFilter, sortField]);
 
   // Compute order flow analysis for all instruments in snapshots
   const allAnalyses = useMemo(() => {
@@ -99,6 +104,9 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
       },
     };
   }, [allAnalyses, searchQuery, confidenceFilter, sortField]);
+
+  const visibleUpside = useMemo(() => upsideList.slice(0, displayLimit), [upsideList, displayLimit]);
+  const visibleDownside = useMemo(() => downsideList.slice(0, displayLimit), [downsideList, displayLimit]);
 
   return (
     <div className="order-flow-page">
@@ -253,115 +261,128 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
                 <p>No upside order flow signals match current filters.</p>
               </div>
             ) : (
-              upsideList.map((item) => (
-                <div key={item.instrument_key} className="flow-card upside-card">
-                  {/* Card Header: Symbol, LTP, Change */}
-                  <div className="flow-card-head">
-                    <div className="flow-stock-meta">
-                      <span className="flow-symbol">{item.symbol}</span>
-                      <span className="badge-nse">NSE</span>
-                    </div>
-                    <div className="flow-price-meta">
-                      <span className="flow-ltp text-green">₹{formatINR(item.ltp)}</span>
-                      <span
-                        className={`flow-change ${
-                          item.change >= 0 ? 'text-green' : 'text-red'
-                        }`}
-                      >
-                        {item.change >= 0 ? '+' : ''}
-                        {item.change_pct.toFixed(2)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Big Order Placement Callout */}
-                  <div className="big-order-callout buy-callout">
-                    <div className="callout-header">
-                      <span className="callout-tag text-green">
-                        <ArrowUpRight size={13} /> {item.signalTitle}
-                      </span>
-                      <span className="confidence-pill green-pill">
-                        {item.confidence}% Confidence
-                      </span>
-                    </div>
-                    <div className="callout-body">
-                      <div className="callout-metric">
-                        <span className="lbl">Big Order Price:</span>
-                        <strong className="val text-white">
-                          ₹{formatINR(item.bigOrderPrice)}
-                        </strong>
+              <>
+                {visibleUpside.map((item) => (
+                  <div key={item.instrument_key} className="flow-card upside-card">
+                    {/* Card Header: Symbol, LTP, Change */}
+                    <div className="flow-card-head">
+                      <div className="flow-stock-meta">
+                        <span className="flow-symbol">{item.symbol}</span>
+                        <span className="badge-nse">NSE</span>
                       </div>
-                      <div className="callout-metric">
-                        <span className="lbl">Wall Quantity:</span>
-                        <strong className="val text-green">
-                          {formatVolume(item.bigOrderQty)} shares
-                        </strong>
-                      </div>
-                      <div className="callout-metric">
-                        <span className="lbl">Distance from LTP:</span>
-                        <span className="val text-cyan">
-                          {item.bigOrderDistancePct.toFixed(2)}%
+                      <div className="flow-price-meta">
+                        <span className="flow-ltp text-green">₹{formatINR(item.ltp)}</span>
+                        <span
+                          className={`flow-change ${
+                            item.change >= 0 ? 'text-green' : 'text-red'
+                          }`}
+                        >
+                          {item.change >= 0 ? '+' : ''}
+                          {item.change_pct.toFixed(2)}%
                         </span>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Order Book Depth Imbalance Bar */}
-                  <div className="flow-depth-gauge">
-                    <div className="gauge-labels">
-                      <span className="text-green font-mono">
-                        Bids {item.buyRatio}% ({formatVolume(item.totalBuyQty)})
-                      </span>
-                      <span className="text-red font-mono">
-                        Asks {item.sellRatio}% ({formatVolume(item.totalSellQty)})
-                      </span>
+                    {/* Big Order Placement Callout */}
+                    <div className="big-order-callout buy-callout">
+                      <div className="callout-header">
+                        <span className="callout-tag text-green">
+                          <ArrowUpRight size={13} /> {item.signalTitle}
+                        </span>
+                        <span className="confidence-pill green-pill">
+                          {item.confidence}% Confidence
+                        </span>
+                      </div>
+                      <div className="callout-body">
+                        <div className="callout-metric">
+                          <span className="lbl">Big Order Price:</span>
+                          <strong className="val text-white">
+                            ₹{formatINR(item.bigOrderPrice)}
+                          </strong>
+                        </div>
+                        <div className="callout-metric">
+                          <span className="lbl">Wall Quantity:</span>
+                          <strong className="val text-green">
+                            {formatVolume(item.bigOrderQty)} shares
+                          </strong>
+                        </div>
+                        <div className="callout-metric">
+                          <span className="lbl">Distance from LTP:</span>
+                          <span className="val text-cyan">
+                            {item.bigOrderDistancePct.toFixed(2)}%
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="gauge-bar-track">
-                      <div
-                        className="gauge-bar-fill buy-fill"
-                        style={{ width: `${item.buyRatio}%` }}
-                      />
-                      <div
-                        className="gauge-bar-fill sell-fill"
-                        style={{ width: `${item.sellRatio}%` }}
-                      />
+
+                    {/* Order Book Depth Imbalance Bar */}
+                    <div className="flow-depth-gauge">
+                      <div className="gauge-labels">
+                        <span className="text-green font-mono">
+                          Bids {item.buyRatio}% ({formatVolume(item.totalBuyQty)})
+                        </span>
+                        <span className="text-red font-mono">
+                          Asks {item.sellRatio}% ({formatVolume(item.totalSellQty)})
+                        </span>
+                      </div>
+                      <div className="gauge-bar-track">
+                        <div
+                          className="gauge-bar-fill buy-fill"
+                          style={{ width: `${item.buyRatio}%` }}
+                        />
+                        <div
+                          className="gauge-bar-fill sell-fill"
+                          style={{ width: `${item.sellRatio}%` }}
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Rationale Thesis */}
-                  <div className="flow-rationale">
-                    <span className="rationale-label">Market Decision Flow:</span>
-                    <p className="rationale-text">{item.rationale}</p>
-                  </div>
+                    {/* Rationale Thesis */}
+                    <div className="flow-rationale">
+                      <span className="rationale-label">Market Decision Flow:</span>
+                      <p className="rationale-text">{item.rationale}</p>
+                    </div>
 
-                  {/* Card Footer: View 15-Lvl Depth Action */}
-                  <div className="flow-card-footer">
-                    <span className="support-badge text-green">
-                      {item.supportResistanceLevel}
-                    </span>
-                    <div className="flex-center gap-2">
-                      {onTradeStock && (
+                    {/* Card Footer: View 15-Lvl Depth Action */}
+                    <div className="flow-card-footer">
+                      <span className="support-badge text-green">
+                        {item.supportResistanceLevel}
+                      </span>
+                      <div className="flex-center gap-2">
+                        {onTradeStock && (
+                          <button
+                            className="btn-inspect-depth"
+                            style={{ borderColor: 'rgba(0, 230, 118, 0.4)', color: '#00e676' }}
+                            onClick={() => onTradeStock(item.instrument_key)}
+                            title="Place Virtual Order on this Stock"
+                          >
+                            <Wallet size={12} />
+                            <span>Trade</span>
+                          </button>
+                        )}
                         <button
                           className="btn-inspect-depth"
-                          style={{ borderColor: 'rgba(0, 230, 118, 0.4)', color: '#00e676' }}
-                          onClick={() => onTradeStock(item.instrument_key)}
-                          title="Place Virtual Order on this Stock"
+                          onClick={() => onSelectDepth(item.instrument_key)}
                         >
-                          <Wallet size={12} />
-                          <span>Trade</span>
+                          <Eye size={12} />
+                          <span>Depth</span>
                         </button>
-                      )}
-                      <button
-                        className="btn-inspect-depth"
-                        onClick={() => onSelectDepth(item.instrument_key)}
-                      >
-                        <Eye size={12} />
-                        <span>Depth</span>
-                      </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                ))}
+                {upsideList.length > visibleUpside.length && (
+                  <div style={{ textAlign: 'center', padding: '12px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline-cyan btn-sm full-width"
+                      onClick={() => setDisplayLimit((prev) => prev + 25)}
+                    >
+                      Show More ({upsideList.length - visibleUpside.length} remaining)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -394,115 +415,128 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
                 <p>No downside order flow signals match current filters.</p>
               </div>
             ) : (
-              downsideList.map((item) => (
-                <div key={item.instrument_key} className="flow-card downside-card">
-                  {/* Card Header: Symbol, LTP, Change */}
-                  <div className="flow-card-head">
-                    <div className="flow-stock-meta">
-                      <span className="flow-symbol">{item.symbol}</span>
-                      <span className="badge-nse">NSE</span>
-                    </div>
-                    <div className="flow-price-meta">
-                      <span className="flow-ltp text-red">₹{formatINR(item.ltp)}</span>
-                      <span
-                        className={`flow-change ${
-                          item.change >= 0 ? 'text-green' : 'text-red'
-                        }`}
-                      >
-                        {item.change >= 0 ? '+' : ''}
-                        {item.change_pct.toFixed(2)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Big Order Placement Callout */}
-                  <div className="big-order-callout sell-callout">
-                    <div className="callout-header">
-                      <span className="callout-tag text-red">
-                        <ArrowDownRight size={13} /> {item.signalTitle}
-                      </span>
-                      <span className="confidence-pill red-pill">
-                        {item.confidence}% Confidence
-                      </span>
-                    </div>
-                    <div className="callout-body">
-                      <div className="callout-metric">
-                        <span className="lbl">Big Order Price:</span>
-                        <strong className="val text-white">
-                          ₹{formatINR(item.bigOrderPrice)}
-                        </strong>
+              <>
+                {visibleDownside.map((item) => (
+                  <div key={item.instrument_key} className="flow-card downside-card">
+                    {/* Card Header: Symbol, LTP, Change */}
+                    <div className="flow-card-head">
+                      <div className="flow-stock-meta">
+                        <span className="flow-symbol">{item.symbol}</span>
+                        <span className="badge-nse">NSE</span>
                       </div>
-                      <div className="callout-metric">
-                        <span className="lbl">Wall Quantity:</span>
-                        <strong className="val text-red">
-                          {formatVolume(item.bigOrderQty)} shares
-                        </strong>
-                      </div>
-                      <div className="callout-metric">
-                        <span className="lbl">Distance from LTP:</span>
-                        <span className="val text-yellow">
-                          +{Math.abs(item.bigOrderDistancePct).toFixed(2)}%
+                      <div className="flow-price-meta">
+                        <span className="flow-ltp text-red">₹{formatINR(item.ltp)}</span>
+                        <span
+                          className={`flow-change ${
+                            item.change >= 0 ? 'text-green' : 'text-red'
+                          }`}
+                        >
+                          {item.change >= 0 ? '+' : ''}
+                          {item.change_pct.toFixed(2)}%
                         </span>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Order Book Depth Imbalance Bar */}
-                  <div className="flow-depth-gauge">
-                    <div className="gauge-labels">
-                      <span className="text-green font-mono">
-                        Bids {item.buyRatio}% ({formatVolume(item.totalBuyQty)})
-                      </span>
-                      <span className="text-red font-mono">
-                        Asks {item.sellRatio}% ({formatVolume(item.totalSellQty)})
-                      </span>
+                    {/* Big Order Placement Callout */}
+                    <div className="big-order-callout sell-callout">
+                      <div className="callout-header">
+                        <span className="callout-tag text-red">
+                          <ArrowDownRight size={13} /> {item.signalTitle}
+                        </span>
+                        <span className="confidence-pill red-pill">
+                          {item.confidence}% Confidence
+                        </span>
+                      </div>
+                      <div className="callout-body">
+                        <div className="callout-metric">
+                          <span className="lbl">Big Order Price:</span>
+                          <strong className="val text-white">
+                            ₹{formatINR(item.bigOrderPrice)}
+                          </strong>
+                        </div>
+                        <div className="callout-metric">
+                          <span className="lbl">Wall Quantity:</span>
+                          <strong className="val text-red">
+                            {formatVolume(item.bigOrderQty)} shares
+                          </strong>
+                        </div>
+                        <div className="callout-metric">
+                          <span className="lbl">Distance from LTP:</span>
+                          <span className="val text-yellow">
+                            +{Math.abs(item.bigOrderDistancePct).toFixed(2)}%
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="gauge-bar-track">
-                      <div
-                        className="gauge-bar-fill buy-fill"
-                        style={{ width: `${item.buyRatio}%` }}
-                      />
-                      <div
-                        className="gauge-bar-fill sell-fill"
-                        style={{ width: `${item.sellRatio}%` }}
-                      />
+
+                    {/* Order Book Depth Imbalance Bar */}
+                    <div className="flow-depth-gauge">
+                      <div className="gauge-labels">
+                        <span className="text-green font-mono">
+                          Bids {item.buyRatio}% ({formatVolume(item.totalBuyQty)})
+                        </span>
+                        <span className="text-red font-mono">
+                          Asks {item.sellRatio}% ({formatVolume(item.totalSellQty)})
+                        </span>
+                      </div>
+                      <div className="gauge-bar-track">
+                        <div
+                          className="gauge-bar-fill buy-fill"
+                          style={{ width: `${item.buyRatio}%` }}
+                        />
+                        <div
+                          className="gauge-bar-fill sell-fill"
+                          style={{ width: `${item.sellRatio}%` }}
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Rationale Thesis */}
-                  <div className="flow-rationale">
-                    <span className="rationale-label">Market Decision Flow:</span>
-                    <p className="rationale-text">{item.rationale}</p>
-                  </div>
+                    {/* Rationale Thesis */}
+                    <div className="flow-rationale">
+                      <span className="rationale-label">Market Decision Flow:</span>
+                      <p className="rationale-text">{item.rationale}</p>
+                    </div>
 
-                  {/* Card Footer: View 15-Lvl Depth Action */}
-                  <div className="flow-card-footer">
-                    <span className="support-badge text-red">
-                      {item.supportResistanceLevel}
-                    </span>
-                    <div className="flex-center gap-2">
-                      {onTradeStock && (
+                    {/* Card Footer: View 15-Lvl Depth Action */}
+                    <div className="flow-card-footer">
+                      <span className="support-badge text-red">
+                        {item.supportResistanceLevel}
+                      </span>
+                      <div className="flex-center gap-2">
+                        {onTradeStock && (
+                          <button
+                            className="btn-inspect-depth"
+                            style={{ borderColor: 'rgba(255, 51, 102, 0.4)', color: '#ff3366' }}
+                            onClick={() => onTradeStock(item.instrument_key)}
+                            title="Place Virtual Order on this Stock"
+                          >
+                            <Wallet size={12} />
+                            <span>Trade</span>
+                          </button>
+                        )}
                         <button
                           className="btn-inspect-depth"
-                          style={{ borderColor: 'rgba(255, 51, 102, 0.4)', color: '#ff3366' }}
-                          onClick={() => onTradeStock(item.instrument_key)}
-                          title="Place Virtual Order on this Stock"
+                          onClick={() => onSelectDepth(item.instrument_key)}
                         >
-                          <Wallet size={12} />
-                          <span>Trade</span>
+                          <Eye size={12} />
+                          <span>Depth</span>
                         </button>
-                      )}
-                      <button
-                        className="btn-inspect-depth"
-                        onClick={() => onSelectDepth(item.instrument_key)}
-                      >
-                        <Eye size={12} />
-                        <span>Depth</span>
-                      </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                ))}
+                {downsideList.length > visibleDownside.length && (
+                  <div style={{ textAlign: 'center', padding: '12px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline-cyan btn-sm full-width"
+                      onClick={() => setDisplayLimit((prev) => prev + 25)}
+                    >
+                      Show More ({downsideList.length - visibleDownside.length} remaining)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
