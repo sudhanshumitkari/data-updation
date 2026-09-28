@@ -1,0 +1,35 @@
+{
+  "usr_a758d95bd299ce8c": {
+    "id": "usr_a758d95bd299ce8c",
+    "email": "trader@example.com",
+    "name": "Test Trader",
+    "password_hash": "66c06d6657b81517a1a5a3577c78d6e1$218b27182495b70b5f80814135839a0db03c7e73989bfdf8cb6eeb43a0a16eca",
+    "picture": "https://api.dicebear.com/7.x/initials/svg?seed=Test Trader&backgroundColor=0070f3,00d2ff,7928ca",
+    "provider": "email",
+    "created_at": 1790487659474,
+    "last_login": 1790487659857
+  },
+  "usr_32bf18d98bbbdd8d": {
+    "id": "usr_32bf18d98bbbdd8d",
+    "email": "trader_e403509f@example.com",
+    "name": "Test Trader",
+    "password_hash": "dc52e86b783e9f5cb77ad54325d5d314$d3e02457b0d6cdf1cdabd6098f335e5fbd5ab09b85fe12395bf37532bcee76e1",
+    "picture": "https://api.dicebear.com/7.x/initials/svg?seed=Test Trader&backgroundColor=0070f3,00d2ff,7928ca",
+    "provider": "email",
+    "created_at": 1790487701189,
+    "last_login": 1790487701920,
+    "reset_token": null,
+    "reset_token_expires_at": null,
+    "updated_at": 1790487701764
+  },
+  "usr_8492c1292dca9882": {
+    "id": "usr_8492c1292dca9882",
+    "email": "u_54bc7a@test.com",
+    "name": "Joe",
+    "password_hash": "b7dae572abe4ec5832f1a773091796c0$49cfdd5039df386a9b461dec653974bd87c8a64432e6755b0669029143ab41ea",
+    "picture": "https://api.dicebear.com/7.x/initials/svg?seed=Joe",
+    "provider": "email",
+    "created_at": 1790599246430,
+    "last_login": 1790599246590
+  }
+}

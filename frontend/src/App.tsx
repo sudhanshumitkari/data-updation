@@ -19,7 +19,8 @@ import {
   Eye,
   EyeOff,
   TrendingUp,
-  Wallet
+  Wallet,
+  User as UserIcon,
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -29,16 +30,16 @@ import type {
   FilterCategory,
 } from './types/market';
 import type { PaperTradingAccount, PaperOrder } from './types/trading';
-import type { GoogleUser } from './types/auth';
+import type { User, AuthView } from './types/auth';
 import rawInstruments from './data/instruments.json';
 import { directStreamer } from './services/upstoxDirect';
 import { OrderFlowPage } from './components/OrderFlowPage';
 import { PaperTradingPage } from './components/PaperTradingPage';
 import { PaperTradingService } from './services/paperTradingService';
 import { authService } from './services/authService';
-import { GoogleAuthButton } from './components/GoogleAuthButton';
-import { GoogleLoginModal } from './components/GoogleLoginModal';
-import { LoginPage } from './components/LoginPage';
+import { AuthPage } from './components/auth/AuthPage';
+import { UserMenu } from './components/auth/UserMenu';
+import { AccountPage } from './components/auth/AccountPage';
 import './App.css';
 
 // Dynamic endpoint resolution (supports Vercel, custom backend URL, or local)
@@ -109,9 +110,11 @@ export const App: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [viewMode, setViewMode] = useState<'card' | 'table'>(() => (window.innerWidth < 768 ? 'card' : 'table'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'market' | 'signals' | 'trade' | 'login'>('market');
-  const [currentUser, setCurrentUser] = useState<GoogleUser | null>(() => authService.getUser());
-  const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'market' | 'signals' | 'trade' | 'account'>('market');
+  const [currentUser, setCurrentUser] = useState<User | null>(() => authService.getUser());
+  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
+  const [authView, setAuthView] = useState<AuthView>('login');
+  const [redirectPath, setRedirectPath] = useState<string>('/market');
   const [paperAccount, setPaperAccount] = useState<PaperTradingAccount>(() =>
     PaperTradingService.getAccount(authService.getUser()?.email)
   );
@@ -237,7 +240,72 @@ export const App: React.FC = () => {
     }, 6000);
   }, []);
 
-  // Listen to Google Auth changes
+  // Check authentication session and handle URL routes on initial mount
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        const user = await authService.checkSession();
+        setCurrentUser(user);
+        if (user) {
+          setPaperAccount(PaperTradingService.getAccount(user.email));
+        }
+
+        const path = window.location.pathname.toLowerCase();
+        const searchParams = new URLSearchParams(window.location.search);
+        const redirectParam = searchParams.get('redirect');
+
+        if (path === '/signup') {
+          setAuthView('signup');
+        } else if (path === '/forgot-password') {
+          setAuthView('forgot-password');
+        } else if (path === '/reset-password') {
+          setAuthView('reset-password');
+        } else if (path === '/login') {
+          setAuthView('login');
+        } else if (path === '/signals') {
+          setActiveTab('signals');
+        } else if (path === '/trade') {
+          setActiveTab('trade');
+        } else if (path === '/account') {
+          setActiveTab('account');
+        } else {
+          setActiveTab('market');
+        }
+
+        if (redirectParam) {
+          setRedirectPath(redirectParam);
+        } else if (!user && !['/login', '/signup', '/forgot-password', '/reset-password'].includes(path)) {
+          const intended = path + window.location.search;
+          setRedirectPath(intended);
+          window.history.replaceState({}, '', `/login?redirect=${encodeURIComponent(intended)}`);
+        }
+      } catch (err) {
+        console.error('Session init error:', err);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+
+    initAuth();
+
+    // Browser navigation back/forward listener
+    const handlePopState = () => {
+      const path = window.location.pathname.toLowerCase();
+      if (path === '/signup') setAuthView('signup');
+      else if (path === '/forgot-password') setAuthView('forgot-password');
+      else if (path === '/reset-password') setAuthView('reset-password');
+      else if (path === '/login') setAuthView('login');
+      else if (path === '/signals') setActiveTab('signals');
+      else if (path === '/trade') setActiveTab('trade');
+      else if (path === '/account') setActiveTab('account');
+      else setActiveTab('market');
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Listen to auth changes (e.g. cross-tab login/logout)
   useEffect(() => {
     const unsub = authService.subscribe((user) => {
       setCurrentUser(user);
@@ -247,6 +315,18 @@ export const App: React.FC = () => {
     });
     return () => unsub();
   }, []);
+
+  const navigateToTab = (tab: 'market' | 'signals' | 'trade' | 'account') => {
+    setActiveTab(tab);
+    window.history.pushState({}, '', `/${tab}`);
+  };
+
+  const handleLogout = async () => {
+    await authService.logout();
+    setCurrentUser(null);
+    setAuthView('login');
+    window.history.pushState({}, '', '/login');
+  };
 
   // Listen to cross-tab / multi-tab order notifications
   useEffect(() => {
@@ -681,11 +761,11 @@ export const App: React.FC = () => {
         {/* Header Right Actions */}
         <div className="header-actions">
           {/* Main Navigation: Watchlist vs Order Flow Signals */}
-          {currentUser ? (
+          {currentUser && (
             <div className="page-nav-toggle hide-on-tiny">
               <button
                 className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
-                onClick={() => setActiveTab('market')}
+                onClick={() => navigateToTab('market')}
                 title="All 831 Instruments Watchlist"
               >
                 <BarChart3 size={14} />
@@ -693,7 +773,7 @@ export const App: React.FC = () => {
               </button>
               <button
                 className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
-                onClick={() => setActiveTab('signals')}
+                onClick={() => navigateToTab('signals')}
                 title="Classified Upside vs Downside Market Depth Signals"
               >
                 <TrendingUp size={14} />
@@ -701,7 +781,7 @@ export const App: React.FC = () => {
               </button>
               <button
                 className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
-                onClick={() => setActiveTab('trade')}
+                onClick={() => navigateToTab('trade')}
                 title="Virtual Paper Trading with Dummy Money & Target Exits"
               >
                 <Wallet size={14} />
@@ -709,24 +789,13 @@ export const App: React.FC = () => {
                 <span className="badge-demo-mode" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
               </button>
               <button
-                className={`page-nav-btn nav-login ${activeTab === 'login' ? 'active' : ''}`}
-                onClick={() => setActiveTab('login')}
-                title="Google Account & Placed Orders Dashboard"
+                className={`page-nav-btn nav-login ${activeTab === 'account' ? 'active' : ''}`}
+                onClick={() => navigateToTab('account')}
+                title="Account Dashboard & Placed Orders"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" className="google-nav-icon">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span>{currentUser.name.split(' ')[0]}</span>
-                <span className="nav-logged-dot" />
+                <UserIcon size={14} />
+                <span>Account</span>
               </button>
-            </div>
-          ) : (
-            <div className="login-prompt-pill hide-on-mobile" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 14px', borderRadius: '20px', background: 'rgba(0, 210, 255, 0.08)', border: '1px solid rgba(0, 210, 255, 0.25)', color: '#00d2ff', fontSize: '12px' }}>
-              <Sparkles size={14} className="text-cyan animate-pulse" />
-              <span>Sign in with Google Gmail below to unlock live terminal</span>
             </div>
           )}
 
@@ -798,21 +867,19 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Google Sign-in / Profile Button in Right Corner */}
-          <GoogleAuthButton
-            user={currentUser}
-            onOpenLoginModal={() => setShowLoginModal(true)}
-            onLogout={() => {
-              authService.logout();
-              setCurrentUser(null);
-            }}
-            onViewAccount={() => setActiveTab('login')}
-            orderCount={
-              globalOrders.filter(
-                (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
-              ).length
-            }
-          />
+          {/* User Profile Menu */}
+          {currentUser && (
+            <UserMenu
+              user={currentUser}
+              onLogout={handleLogout}
+              onViewAccount={() => navigateToTab('account')}
+              orderCount={
+                globalOrders.filter(
+                  (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
+                ).length
+              }
+            />
+          )}
 
           {/* Settings Button */}
           <button
@@ -838,38 +905,36 @@ export const App: React.FC = () => {
       {mobileMenuOpen && (
         <div className="mobile-drawer">
           <div className="mobile-drawer-section">
-            <div className="drawer-label">Google Account</div>
-            <div style={{ marginBottom: '14px' }}>
-              <GoogleAuthButton
-                user={currentUser}
-                onOpenLoginModal={() => {
-                  setShowLoginModal(true);
-                  setMobileMenuOpen(false);
-                }}
-                onLogout={() => {
-                  authService.logout();
-                  setCurrentUser(null);
-                }}
-                onViewAccount={() => {
-                  setActiveTab('login');
-                  setMobileMenuOpen(false);
-                }}
-                orderCount={
-                  globalOrders.filter(
-                    (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
-                  ).length
-                }
-              />
-            </div>
+            <div className="drawer-label">User Account</div>
+            {currentUser && (
+              <div style={{ marginBottom: '14px' }}>
+                <UserMenu
+                  user={currentUser}
+                  onLogout={() => {
+                    handleLogout();
+                    setMobileMenuOpen(false);
+                  }}
+                  onViewAccount={() => {
+                    navigateToTab('account');
+                    setMobileMenuOpen(false);
+                  }}
+                  orderCount={
+                    globalOrders.filter(
+                      (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
+                    ).length
+                  }
+                />
+              </div>
+            )}
 
             <div className="drawer-label">Navigate Terminal</div>
-            {currentUser ? (
+            {currentUser && (
               <div className="page-nav-toggle full-width" style={{ marginBottom: '12px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                 <button
                   className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
                   style={{ flex: '1 1 45%', justifyContent: 'center' }}
                   onClick={() => {
-                    setActiveTab('market');
+                    navigateToTab('market');
                     setMobileMenuOpen(false);
                   }}
                 >
@@ -880,7 +945,7 @@ export const App: React.FC = () => {
                   className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
                   style={{ flex: '1 1 45%', justifyContent: 'center' }}
                   onClick={() => {
-                    setActiveTab('signals');
+                    navigateToTab('signals');
                     setMobileMenuOpen(false);
                   }}
                 >
@@ -891,7 +956,7 @@ export const App: React.FC = () => {
                   className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
                   style={{ flex: '1 1 45%', justifyContent: 'center' }}
                   onClick={() => {
-                    setActiveTab('trade');
+                    navigateToTab('trade');
                     setMobileMenuOpen(false);
                   }}
                 >
@@ -899,19 +964,16 @@ export const App: React.FC = () => {
                   <span>Paper Trade</span>
                 </button>
                 <button
-                  className={`page-nav-btn nav-login ${activeTab === 'login' ? 'active' : ''}`}
+                  className={`page-nav-btn nav-login ${activeTab === 'account' ? 'active' : ''}`}
                   style={{ flex: '1 1 45%', justifyContent: 'center' }}
                   onClick={() => {
-                    setActiveTab('login');
+                    navigateToTab('account');
                     setMobileMenuOpen(false);
                   }}
                 >
-                  <span>{currentUser.name.split(' ')[0]}</span>
+                  <UserIcon size={14} />
+                  <span>Account</span>
                 </button>
-              </div>
-            ) : (
-              <div style={{ padding: '8px 12px', background: 'rgba(0, 210, 255, 0.08)', borderRadius: '6px', border: '1px solid rgba(0, 210, 255, 0.2)', color: '#00d2ff', fontSize: '11px', marginBottom: '12px' }}>
-                Sign in with Google Gmail to view Watchlist, Signals, and Paper Trading.
               </div>
             )}
 
@@ -972,24 +1034,33 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {!currentUser ? (
-        /* FIRST SHOW LOGIN PAGE */
+      {isCheckingAuth ? (
+        <main className="terminal-main-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
+          <div style={{ textAlign: 'center', color: '#8892b0' }}>
+            <div className="auth-spinner" style={{ width: 44, height: 44, margin: '0 auto 16px', border: '3px solid rgba(0, 210, 255, 0.2)', borderTopColor: '#00d2ff', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+            <h3 style={{ color: '#fff', fontSize: '18px', fontWeight: 600, marginBottom: '6px' }}>Securing Terminal Session...</h3>
+            <p style={{ fontSize: '13px', margin: 0 }}>Verifying cryptographic session & authorization tokens</p>
+          </div>
+        </main>
+      ) : !currentUser ? (
         <main className="terminal-main-container">
-          <LoginPage
-            currentUser={currentUser}
-            account={paperAccount}
-            globalOrders={globalOrders}
-            onLoginSuccess={(u) => {
+          <AuthPage
+            initialView={authView}
+            redirectUrl={redirectPath}
+            onAuthSuccess={(u: User, redirectTo?: string) => {
               setCurrentUser(u);
               setPaperAccount(PaperTradingService.getAccount(u.email));
-              setActiveTab('market');
+              const target = redirectTo || '/market';
+              if (target.includes('/signals')) setActiveTab('signals');
+              else if (target.includes('/trade')) setActiveTab('trade');
+              else if (target.includes('/account')) setActiveTab('account');
+              else setActiveTab('market');
+              window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
             }}
-            onLogout={() => {
-              authService.logout();
-              setCurrentUser(null);
+            onNavigate={(view: AuthView) => {
+              setAuthView(view);
+              window.history.pushState({}, '', `/${view}`);
             }}
-            onGoToTrade={() => setActiveTab('trade')}
-            formatINR={formatINR}
           />
         </main>
       ) : (
@@ -1440,24 +1511,16 @@ export const App: React.FC = () => {
           formatVolume={formatVolume}
           initialStockKey={tradePrefillKey}
           currentUser={currentUser}
-          onOpenGoogleLogin={() => setShowLoginModal(true)}
           globalOrders={globalOrders}
           apiBase={endpoints.apiBase}
         />
       ) : (
-        <LoginPage
-          currentUser={currentUser}
+        <AccountPage
+          user={currentUser}
           account={paperAccount}
           globalOrders={globalOrders}
-          onLoginSuccess={(u) => {
-            setCurrentUser(u);
-            setPaperAccount(PaperTradingService.getAccount(u.email));
-          }}
-          onLogout={() => {
-            authService.logout();
-            setCurrentUser(null);
-          }}
-          onGoToTrade={() => setActiveTab('trade')}
+          onLogout={handleLogout}
+          onGoToTrade={() => navigateToTab('trade')}
           formatINR={formatINR}
         />
       )}
@@ -1797,15 +1860,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Google Login & Account Modal */}
-      <GoogleLoginModal
-        isOpen={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        onLoginSuccess={(u) => {
-          setCurrentUser(u);
-          setPaperAccount(PaperTradingService.getAccount(u.email));
-        }}
-      />
+
 
       {/* Real-Time Order Placed Toast Alert */}
       {orderToast && (

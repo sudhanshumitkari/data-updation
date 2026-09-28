@@ -1,9 +1,9 @@
-import type { GoogleUser } from '../types/auth';
+import type { User, AuthSession, AuthResponse } from '../types/auth';
 
-type AuthListener = (user: GoogleUser | null) => void;
+type AuthListener = (user: User | null) => void;
 
 class AuthService {
-  private user: GoogleUser | null = null;
+  private user: User | null = null;
   private listeners: Set<AuthListener> = new Set();
   private broadcastChannel: BroadcastChannel | null = null;
   private scriptLoadingPromise: Promise<void> | null = null;
@@ -15,7 +15,7 @@ class AuthService {
 
   private loadUserFromStorage() {
     try {
-      const stored = localStorage.getItem('google_user');
+      const stored = localStorage.getItem('auth_user');
       if (stored) {
         this.user = JSON.parse(stored);
       }
@@ -28,7 +28,7 @@ class AuthService {
   private setupBroadcastChannel() {
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       try {
-        this.broadcastChannel = new BroadcastChannel('trading_auth_channel');
+        this.broadcastChannel = new BroadcastChannel('app_auth_bus');
         this.broadcastChannel.onmessage = (event) => {
           if (event.data?.type === 'AUTH_CHANGE') {
             this.user = event.data.user || null;
@@ -36,12 +36,43 @@ class AuthService {
           }
         };
       } catch (err) {
-        console.warn('BroadcastChannel not supported or error:', err);
+        console.warn('BroadcastChannel error:', err);
       }
     }
   }
 
-  public getUser(): GoogleUser | null {
+  private notifyListeners() {
+    this.listeners.forEach((listener) => {
+      try {
+        listener(this.user);
+      } catch (e) {
+        console.error('Auth listener error:', e);
+      }
+    });
+  }
+
+  private broadcastAuthChange() {
+    if (this.broadcastChannel) {
+      this.broadcastChannel.postMessage({
+        type: 'AUTH_CHANGE',
+        user: this.user,
+      });
+    }
+  }
+
+  private getApiBase(): string {
+    const isViteDev = window.location.port === '5173';
+    return isViteDev ? 'http://127.0.0.1:8000' : window.location.origin;
+  }
+
+  public getGoogleClientId(): string {
+    return (
+      (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID ||
+      '742882364964-uebg08svq6c9puamhaq34ppl77h025bi.apps.googleusercontent.com'
+    ).trim();
+  }
+
+  public getUser(): User | null {
     if (!this.user) {
       this.loadUserFromStorage();
     }
@@ -54,202 +85,241 @@ class AuthService {
 
   public subscribe(listener: AuthListener): () => void {
     this.listeners.add(listener);
-    // Emit current user immediately
     listener(this.user);
     return () => {
       this.listeners.delete(listener);
     };
   }
 
-  private notifyListeners() {
-    this.listeners.forEach((listener) => {
-      try {
-        listener(this.user);
-      } catch (e) {
-        console.error('Error in auth listener:', e);
-      }
-    });
-  }
-
-  public setUser(user: GoogleUser | null) {
+  private saveSession(user: User, token?: string, expiresAt?: number) {
     this.user = user;
-    if (user) {
-      localStorage.setItem('google_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('google_user');
-    }
-
-    this.notifyListeners();
-
-    if (this.broadcastChannel) {
-      try {
-        this.broadcastChannel.postMessage({
-          type: 'AUTH_CHANGE',
-          user: this.user,
-        });
-      } catch {}
-    }
-  }
-
-  /**
-   * Instant 1-Click Login via Gmail address.
-   * NO API key or OAuth setup needed!
-   */
-  public loginWithEmail(email: string, name?: string): GoogleUser {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanName = (name && name.trim()) || cleanEmail.split('@')[0];
-    const initial = cleanName.charAt(0).toUpperCase() || 'U';
-
-    // Generates a nice colorful SVG data URI avatar
-    const colors = ['#4285F4', '#EA4335', '#FBBC05', '#34A853', '#8B5CF6', '#EC4899'];
-    const colorIndex = Math.abs(cleanEmail.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0)) % colors.length;
-    const bg = colors[colorIndex];
-    const picture = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><circle cx="40" cy="40" r="40" fill="${encodeURIComponent(bg)}"/><text x="50%" y="54%" font-family="Arial,sans-serif" font-weight="bold" font-size="34" fill="%23ffffff" dominant-baseline="middle" text-anchor="middle">${initial}</text></svg>`;
-
-    const user: GoogleUser = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      name: cleanName,
-      email: cleanEmail,
-      picture,
-      loginTime: Date.now(),
-      provider: 'google',
-    };
-
-    this.setUser(user);
-    return user;
-  }
-
-  /**
-   * Decodes JWT credential returned by Google Identity Services.
-   */
-  public loginWithCredential(jwtCredential: string): GoogleUser {
-    try {
-      const parts = jwtCredential.split('.');
-      if (parts.length < 2) {
-        throw new Error('Invalid JWT format');
-      }
-      const payloadBase64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const payloadJson = decodeURIComponent(
-        atob(payloadBase64)
-          .split('')
-          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-      const payload = JSON.parse(payloadJson);
-
-      const user: GoogleUser = {
-        id: payload.sub || `usr_${Date.now()}`,
-        name: payload.name || payload.given_name || payload.email?.split('@')[0] || 'Google User',
-        email: payload.email || '',
-        picture: payload.picture,
-        loginTime: Date.now(),
-        provider: 'google',
+    localStorage.setItem('auth_user', JSON.stringify(user));
+    if (token) {
+      const session: AuthSession = {
+        token,
+        expiresAt: expiresAt || Date.now() + 7 * 24 * 3600 * 1000,
       };
+      localStorage.setItem('auth_session', JSON.stringify(session));
+    }
+    this.notifyListeners();
+    this.broadcastAuthChange();
+  }
 
-      this.setUser(user);
-      return user;
+  public async checkSession(): Promise<User | null> {
+    try {
+      const sessionStr = localStorage.getItem('auth_session');
+      if (!sessionStr) {
+        this.user = null;
+        localStorage.removeItem('auth_user');
+        return null;
+      }
+
+      const session: AuthSession = JSON.parse(sessionStr);
+      if (Date.now() > session.expiresAt) {
+        await this.logout();
+        return null;
+      }
+
+      // Verify token with backend
+      try {
+        const res = await fetch(`${this.getApiBase()}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${session.token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) {
+            this.user = data.user;
+            localStorage.setItem('auth_user', JSON.stringify(data.user));
+            this.notifyListeners();
+            return this.user;
+          }
+        }
+      } catch {
+        const cachedUser = this.getUser();
+        if (cachedUser) return cachedUser;
+      }
+
+      return this.getUser();
     } catch (err) {
-      console.error('Failed to parse Google JWT credential:', err);
-      throw err;
+      console.error('Session check error:', err);
+      return null;
     }
   }
 
-  public logout() {
-    this.setUser(null);
+  public async signIn(email: string, password: string): Promise<User> {
+    const res = await fetch(`${this.getApiBase()}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+
+    const data: AuthResponse = await res.json();
+    if (!res.ok || !data.user) {
+      throw new Error(data.message || (data as any).detail || 'Invalid email or password.');
+    }
+
+    this.saveSession(data.user, data.token, data.expiresAt);
+    return data.user;
   }
 
-  public getGoogleClientId(): string {
-    return (
-      localStorage.getItem('google_client_id') ||
-      (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID ||
-      ''
-    );
+  public async signUp(name: string, email: string, password: string): Promise<User> {
+    const res = await fetch(`${this.getApiBase()}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password }),
+    });
+
+    const data: AuthResponse = await res.json();
+    if (!res.ok || !data.user) {
+      throw new Error(data.message || (data as any).detail || 'Registration failed.');
+    }
+
+    this.saveSession(data.user, data.token, data.expiresAt);
+    return data.user;
   }
 
-  public setGoogleClientId(clientId: string) {
-    if (clientId && clientId.trim()) {
-      localStorage.setItem('google_client_id', clientId.trim());
-    } else {
-      localStorage.removeItem('google_client_id');
+  public async loginWithGoogle(credential?: string, profile?: any): Promise<User> {
+    const res = await fetch(`${this.getApiBase()}/api/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential, profile }),
+    });
+
+    const data: AuthResponse = await res.json();
+    if (!res.ok || !data.user) {
+      throw new Error(data.message || (data as any).detail || 'Google sign-in failed.');
+    }
+
+    this.saveSession(data.user, data.token, data.expiresAt);
+    return data.user;
+  }
+
+  public async requestPasswordReset(email: string): Promise<{ message: string; reset_token?: string; reset_link?: string }> {
+    const res = await fetch(`${this.getApiBase()}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || data.message || 'Unable to process reset request.');
+    }
+    return data;
+  }
+
+  public async verifyResetToken(token: string): Promise<{ valid: boolean; email?: string }> {
+    const res = await fetch(`${this.getApiBase()}/api/auth/verify-reset-token?token=${encodeURIComponent(token)}`);
+    const data = await res.json();
+    if (!res.ok || !data.valid) {
+      throw new Error(data.detail || 'Invalid or expired password reset link.');
+    }
+    return data;
+  }
+
+  public async resetPassword(token: string, newPassword: string): Promise<{ status: string; message: string }> {
+    const res = await fetch(`${this.getApiBase()}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, password: newPassword }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || data.message || 'Failed to update password.');
+    }
+    return data;
+  }
+
+  public async logout(): Promise<void> {
+    try {
+      const sessionStr = localStorage.getItem('auth_session');
+      if (sessionStr) {
+        const session: AuthSession = JSON.parse(sessionStr);
+        await fetch(`${this.getApiBase()}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.token}` },
+        }).catch(() => {});
+      }
+    } catch {
+      // Ignore network errors on logout
+    } finally {
+      this.user = null;
+      localStorage.removeItem('auth_user');
+      localStorage.removeItem('auth_session');
+      this.notifyListeners();
+      this.broadcastAuthChange();
     }
   }
 
-  public loadGsiScript(): Promise<void> {
+  public loadGoogleScript(): Promise<void> {
     if (typeof window === 'undefined') return Promise.resolve();
-    if ((window as any).google?.accounts?.id) {
-      return Promise.resolve();
-    }
-    if (this.scriptLoadingPromise) {
-      return this.scriptLoadingPromise;
-    }
+    if ((window as any).google?.accounts?.id) return Promise.resolve();
+
+    if (this.scriptLoadingPromise) return this.scriptLoadingPromise;
 
     this.scriptLoadingPromise = new Promise((resolve, reject) => {
-      const existing = document.getElementById('google-gsi-script');
+      const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
       if (existing) {
         existing.addEventListener('load', () => resolve());
-        existing.addEventListener('error', () => reject(new Error('Failed to load Google GSI script')));
         return;
       }
-
       const script = document.createElement('script');
-      script.id = 'google-gsi-script';
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
       script.defer = true;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Failed to load Google GSI script'));
+      script.onerror = (err) => reject(err);
       document.head.appendChild(script);
     });
 
     return this.scriptLoadingPromise;
   }
 
-  public async initializeGsi(callback: (user: GoogleUser) => void) {
+  public renderGoogleButton(
+    container: HTMLElement,
+    onSuccess: (user: User) => void,
+    onError: (err: any) => void
+  ) {
     const clientId = this.getGoogleClientId();
-    if (!clientId) return;
+    if (!clientId) {
+      onError(new Error('Google Client ID is not configured.'));
+      return;
+    }
 
-    try {
-      await this.loadGsiScript();
-      if ((window as any).google?.accounts?.id) {
-        (window as any).google.accounts.id.initialize({
+    this.loadGoogleScript()
+      .then(() => {
+        const google = (window as any).google;
+        if (!google?.accounts?.id) {
+          throw new Error('Google Identity Services script failed to load.');
+        }
+
+        google.accounts.id.initialize({
           client_id: clientId,
-          callback: (response: any) => {
-            if (response.credential) {
-              const u = this.loginWithCredential(response.credential);
-              callback(u);
+          callback: async (response: any) => {
+            try {
+              const user = await this.loginWithGoogle(response.credential);
+              onSuccess(user);
+            } catch (err) {
+              onError(err);
             }
           },
           auto_select: false,
           cancel_on_tap_outside: true,
         });
-      }
-    } catch (err) {
-      console.warn('Could not initialize Google Identity Services:', err);
-    }
-  }
 
-  public renderGoogleButton(
-    container: HTMLElement,
-    callback: (user: GoogleUser) => void,
-    options?: any
-  ) {
-    const clientId = this.getGoogleClientId();
-    if (!clientId) return;
-
-    this.initializeGsi(callback).then(() => {
-      if ((window as any).google?.accounts?.id && container) {
-        (window as any).google.accounts.id.renderButton(container, {
-          theme: 'outline',
+        google.accounts.id.renderButton(container, {
+          theme: 'filled_blue',
           size: 'large',
-          type: 'standard',
+          text: 'continue_with',
           shape: 'rectangular',
-          text: 'signin_with',
-          logo_alignment: 'left',
-          width: 280,
-          ...options,
+          width: '100%',
         });
-      }
-    });
+      })
+      .catch((err) => {
+        console.error('Failed to initialize Google Sign-In:', err);
+        onError(err);
+      });
   }
 }
 
