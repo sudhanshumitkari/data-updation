@@ -742,18 +742,6 @@ export const App: React.FC = () => {
 
   const hasSavedToken = Boolean(getInitialToken());
 
-  if (isCheckingAuth) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#0a0e17' }}>
-        <div style={{ textAlign: 'center', color: '#8892b0' }}>
-          <div className="auth-spinner" style={{ width: 44, height: 44, margin: '0 auto 16px', border: '3px solid rgba(0, 210, 255, 0.2)', borderTopColor: '#00d2ff', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-          <h3 style={{ color: '#fff', fontSize: '18px', fontWeight: 600, marginBottom: '6px' }}>Securing Terminal Session...</h3>
-          <p style={{ fontSize: '13px', margin: 0 }}>Verifying cryptographic session & authorization tokens</p>
-        </div>
-      </div>
-    );
-  }
-
   const handleAuthSuccess = useCallback((u: User, redirectTo?: string) => {
     setCurrentUser(u);
     setPaperAccount(PaperTradingService.getAccount(u.email));
@@ -769,6 +757,18 @@ export const App: React.FC = () => {
     setAuthView(view);
     window.history.pushState({}, '', `/${view}`);
   }, []);
+
+  if (isCheckingAuth) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#131722' }}>
+        <div style={{ textAlign: 'center', color: '#787b86' }}>
+          <div className="auth-spinner" style={{ width: 40, height: 40, margin: '0 auto 16px', border: '3px solid rgba(41, 98, 255, 0.2)', borderTopColor: '#2962ff', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <h3 style={{ color: '#fff', fontSize: '16px', fontWeight: 600, marginBottom: '6px' }}>Connecting to Terminal...</h3>
+          <p style={{ fontSize: '12px', margin: 0 }}>Initializing TradingView workspace session</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (

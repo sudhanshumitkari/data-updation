@@ -8,13 +8,10 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowRight,
+  Sparkles,
   KeyRound,
   ShieldCheck,
-  ChevronLeft,
-  TrendingUp,
-  Zap,
-  BarChart3,
-  Activity
+  ChevronLeft
 } from 'lucide-react';
 import type { User, AuthView } from '../../types/auth';
 import { authService } from '../../services/authService';
@@ -238,47 +235,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
       <div className="auth-card">
         <div className="auth-card-header">
-          <div className="tv-brand-lockup">
-            <div className="tv-logo-icon">
-              <BarChart3 size={24} className="text-blue" />
-              <Activity size={14} className="tv-logo-pulse-icon text-green" />
-            </div>
-            <div className="tv-brand-text-block">
-              <div className="tv-brand-badge-row">
-                <span className="tv-brand-tag">TRADINGVIEW ENGINE</span>
-                <span className="tv-live-pill"><span className="tv-pulse-dot" />NSE 831 LIVE</span>
-              </div>
-              <h1 className="auth-brand-title">StockPulse Terminal</h1>
-              <p className="auth-brand-subtitle">
-                Institutional Depth Signals &bull; High-Frequency Order Flow &bull; Simulated Trading
-              </p>
-            </div>
+          <div className="auth-logo-badge">
+            <Sparkles size={20} className="text-cyan animate-pulse" />
           </div>
+          <h1 className="auth-brand-title">StockPulse Terminal</h1>
+          <p className="auth-brand-subtitle">
+            Real-Time NSE 831 Streamer &bull; Institutional Depth Signals &bull; Virtual Paper Trading
+          </p>
         </div>
-
-        {/* TradingView Segmented Mode Switcher */}
-        {(view === 'login' || view === 'signup') && (
-          <div className="tv-auth-segmented-switch" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'login'}
-              className={`tv-auth-tab-btn ${view === 'login' ? 'active' : ''}`}
-              onClick={() => switchView('login')}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'signup'}
-              className={`tv-auth-tab-btn ${view === 'signup' ? 'active' : ''}`}
-              onClick={() => switchView('signup')}
-            >
-              Create Account
-            </button>
-          </div>
-        )}
 
         {errorMessage && (
           <div className="auth-alert alert-error">
@@ -718,28 +682,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             )}
           </div>
         )}
-
-        {/* TradingView Terminal Badges & Security */}
-        <div className="tv-auth-footer-features">
-          <div className="tv-feature-grid">
-            <div className="tv-feature-chip">
-              <Zap size={12} className="text-blue" />
-              <span>831 Live Tickers</span>
-            </div>
-            <div className="tv-feature-chip">
-              <TrendingUp size={12} className="text-green" />
-              <span>15-Level Book</span>
-            </div>
-            <div className="tv-feature-chip">
-              <ShieldCheck size={12} className="text-purple" />
-              <span>₹10L Virtual Capital</span>
-            </div>
-          </div>
-          <div className="tv-security-badge">
-            <Lock size={11} className="text-muted" />
-            <span>256-Bit Encrypted TLS Session &bull; Zero Upstox Credential Exposure</span>
-          </div>
-        </div>
       </div>
     </div>
   );
