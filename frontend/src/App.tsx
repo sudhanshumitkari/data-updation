@@ -328,22 +328,6 @@ export const App: React.FC = () => {
     window.history.pushState({}, '', `/${tab}`);
   };
 
-  const handleAuthSuccess = useCallback((u: User, redirectTo?: string) => {
-    setCurrentUser(u);
-    setPaperAccount(PaperTradingService.getAccount(u.email));
-    const target = redirectTo || '/market';
-    if (target.includes('/signals')) setActiveTab('signals');
-    else if (target.includes('/trade')) setActiveTab('trade');
-    else if (target.includes('/account')) setActiveTab('account');
-    else setActiveTab('market');
-    window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
-  }, []);
-
-  const handleAuthNavigate = useCallback((view: AuthView) => {
-    setAuthView(view);
-    window.history.pushState({}, '', `/${view}`);
-  }, []);
-
   const handleLogout = async () => {
     await authService.logout();
     setCurrentUser(null);
@@ -534,12 +518,12 @@ export const App: React.FC = () => {
             } else if (message.type === 'order_placed') {
               handleIncomingOrder(message.data);
             } else if (message.type === 'order_closed') {
-              setUserOrders((prev: PaperOrder[]) =>
-                prev.map((o) => (o.id === message.data?.id ? { ...o, status: 'CLOSED' } : o))
+              setGlobalOrders((prev) =>
+                prev.map((o) => (o.id === message.data.id ? { ...o, status: 'CLOSED' } : o))
               );
             } else if (message.type === 'order_canceled') {
-              setUserOrders((prev: PaperOrder[]) =>
-                prev.map((o) => (o.id === message.data?.id ? { ...o, status: 'CANCELLED' } : o))
+              setGlobalOrders((prev) =>
+                prev.map((o) => (o.id === message.data.id ? { ...o, status: 'CANCELLED' } : o))
               );
             }
           } catch (err) {
@@ -768,6 +752,22 @@ export const App: React.FC = () => {
       </div>
     );
   }
+
+  const handleAuthSuccess = useCallback((u: User, redirectTo?: string) => {
+    setCurrentUser(u);
+    setPaperAccount(PaperTradingService.getAccount(u.email));
+    const target = redirectTo || '/market';
+    if (target.includes('/signals')) setActiveTab('signals');
+    else if (target.includes('/trade')) setActiveTab('trade');
+    else if (target.includes('/account')) setActiveTab('account');
+    else setActiveTab('market');
+    window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
+  }, []);
+
+  const handleAuthNavigate = useCallback((view: AuthView) => {
+    setAuthView(view);
+    window.history.pushState({}, '', `/${view}`);
+  }, []);
 
   if (!currentUser) {
     return (
