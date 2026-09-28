@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Zap,
   BarChart3,
-  Layers,
   Wifi,
   WifiOff,
   AlertCircle,
@@ -22,6 +21,7 @@ import {
   Wallet,
   User as UserIcon,
   Activity,
+  LogOut,
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -783,87 +783,80 @@ export const App: React.FC = () => {
 
   return (
     <div className="terminal-container">
-      {/* Top Header */}
+      {/* Top Header - TradingView Single-Line Toolbar */}
       <header className="terminal-header">
         <div className="header-left">
-          <div className="brand-logo">
+          <div className="brand-logo" title="StockPulse TradingView Pro Terminal">
             <div className="tv-header-icon-box" style={{ position: 'relative' }}>
-              <BarChart3 className="text-blue" size={18} />
-              <Activity className="text-green" size={11} style={{ position: 'absolute', bottom: -1, right: -1 }} />
+              <BarChart3 className="text-blue" size={17} />
+              <Activity className="text-green" size={10} style={{ position: 'absolute', bottom: -1, right: -1 }} />
             </div>
-            <div>
-              <div className="brand-title">
-                <span>STOCKPULSE</span>
-                <span className="tv-pro-badge">PRO</span>
-              </div>
-              <div className="brand-subtitle">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
+            <div className="brand-title-wrap">
+              <span className="brand-title">STOCKPULSE</span>
+              <span className="tv-pro-badge">PRO</span>
             </div>
           </div>
 
-          {/* Connection Status Badges */}
-          <div className="status-badges hide-on-tiny">
+          <div className="tv-header-divider hide-on-tiny" />
+
+          {/* Connection Status Badges - Strictly Single Line */}
+          <div className="status-badges">
             <div className={`status-pill ${status.is_connected ? 'pill-connected' : 'pill-disconnected'}`}>
-              <span className="pulsing-dot"></span>
-              {status.is_connected ? 'UPSTOX LIVE' : 'AWAITING CONNECTION'}
+              <span className="pulsing-dot" />
+              <span>{status.is_connected ? 'LIVE' : 'OFFLINE'}</span>
             </div>
 
-            <div className="metric-pill">
-              {status.is_connected || (streamMode === 'backend' && wsConnected) ? (
-                <Wifi size={13} className="text-green" />
+            <div className="metric-pill hide-on-compact">
+              {status.is_connected || streamMode === 'direct' ? (
+                <Wifi size={12} className="text-green" />
               ) : (
-                <WifiOff size={13} className="text-red" />
+                <WifiOff size={12} className="text-red" />
               )}
-              <span>{streamMode === 'direct' ? 'Direct WS Feed' : wsConnected ? 'Backend WS' : 'Offline'}</span>
+              <span>{streamMode === 'direct' ? 'Direct WS' : wsConnected ? 'Backend WS' : 'Offline'}</span>
             </div>
 
-            <div className="metric-pill hide-on-mobile">
-              <Zap size={13} className="text-yellow" />
-              <span><strong>{status.ticks_per_sec.toLocaleString()}</strong> ticks/s</span>
-            </div>
-
-            <div className="metric-pill hide-on-mobile">
-              <Layers size={13} className="text-purple" />
-              <span><strong>{displayedList.length}</strong> / {rawInstruments.length}</span>
+            <div className="metric-pill hide-on-medium">
+              <Zap size={12} className="text-yellow" />
+              <span>{status.ticks_per_sec.toLocaleString()}/s</span>
             </div>
           </div>
         </div>
 
-        {/* Header Right Actions */}
+        {/* Header Right Actions - Strictly Single Line */}
         <div className="header-actions">
           {/* Main Navigation: Watchlist vs Order Flow Signals */}
           {currentUser && (
-            <div className="page-nav-toggle hide-on-tiny">
+            <div className="page-nav-toggle hide-on-mobile">
               <button
                 className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
                 onClick={() => navigateToTab('market')}
                 title="All 831 Instruments Watchlist"
               >
-                <BarChart3 size={14} />
+                <BarChart3 size={13} />
                 <span>Watchlist</span>
               </button>
               <button
                 className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
                 onClick={() => navigateToTab('signals')}
-                title="Classified Upside vs Downside Market Depth Signals"
+                title="Classified Order Flow Signals"
               >
-                <TrendingUp size={14} />
-                <span>Order Flow Signals</span>
+                <TrendingUp size={13} />
+                <span>Signals</span>
               </button>
               <button
                 className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
                 onClick={() => navigateToTab('trade')}
-                title="Virtual Paper Trading with Dummy Money & Target Exits"
+                title="Virtual Paper Trading (₹10L Demo Capital)"
               >
-                <Wallet size={14} />
-                <span>Paper Trading</span>
-                <span className="badge-demo-mode" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
+                <Wallet size={13} />
+                <span>Paper Trade</span>
               </button>
               <button
                 className={`page-nav-btn nav-login ${activeTab === 'account' ? 'active' : ''}`}
                 onClick={() => navigateToTab('account')}
                 title="Account Dashboard & Placed Orders"
               >
-                <UserIcon size={14} />
+                <UserIcon size={13} />
                 <span>Account</span>
               </button>
             </div>
@@ -871,13 +864,13 @@ export const App: React.FC = () => {
 
           {/* View Mode Switcher (Card vs Table) */}
           {activeTab === 'market' && (
-            <div className="view-mode-toggle">
+            <div className="view-mode-toggle hide-on-mobile">
               <button
                 className={`mode-btn ${viewMode === 'card' ? 'active' : ''}`}
                 onClick={() => setViewMode('card')}
                 title="Mobile Card View"
               >
-                <LayoutGrid size={15} />
+                <LayoutGrid size={14} />
                 <span className="btn-label">Cards</span>
               </button>
               <button
@@ -885,30 +878,26 @@ export const App: React.FC = () => {
                 onClick={() => setViewMode('table')}
                 title="Continuous Table View"
               >
-                <TableIcon size={15} />
+                <TableIcon size={14} />
                 <span className="btn-label">Table</span>
               </button>
             </div>
           )}
 
-          {/* Desktop Token Connector - Masked without showing raw key on UI */}
+          {/* Desktop Token Connector */}
           {status.is_connected ? (
             <div className="key-status-indicator hide-on-mobile">
-              <div className="key-active-badge">
-                <span className="key-dot-green"></span>
-                <span>Live Feed Active</span>
-              </div>
-              <button className="btn btn-danger btn-sm" onClick={handleDisconnectUpstox} title="Disconnect WebSocket">
+              <button className="btn btn-disconnect-tv" onClick={handleDisconnectUpstox} title="Disconnect WebSocket">
                 Disconnect
               </button>
             </div>
           ) : (
             <div className="token-connector hide-on-mobile">
               <div className="token-input-wrapper">
-                <Key size={13} className="text-muted input-icon" />
+                <Key size={12} className="text-muted input-icon" />
                 <input
                   type={showToken ? 'text' : 'password'}
-                  placeholder="Access Token (Masked)"
+                  placeholder="Access Token"
                   value={tokenInput}
                   onChange={(e) => {
                     setTokenInput(e.target.value);
@@ -917,25 +906,18 @@ export const App: React.FC = () => {
                   className="header-token-input masked-input"
                   autoComplete="off"
                 />
-                <button
-                  type="button"
-                  className="toggle-visibility-btn"
-                  onClick={() => setShowToken(!showToken)}
-                  title={showToken ? 'Hide Token' : 'Show Token'}
-                >
-                  {showToken ? <EyeOff size={13} /> : <Eye size={13} />}
-                </button>
               </div>
-
               <button
-                className="btn btn-primary"
+                className="btn btn-primary btn-sm"
                 disabled={isSubmittingToken || !tokenInput.trim()}
                 onClick={() => handleConnectUpstox()}
               >
-                {isSubmittingToken ? 'Connecting...' : hasSavedToken ? 'Reconnect' : 'Connect Live'}
+                {isSubmittingToken ? '...' : hasSavedToken ? 'Reconnect' : 'Connect'}
               </button>
             </div>
           )}
+
+          <div className="tv-header-divider hide-on-tiny" />
 
           {/* User Profile Menu */}
           {currentUser && (
@@ -957,7 +939,7 @@ export const App: React.FC = () => {
             onClick={() => setShowSettingsModal(true)}
             title="Configure Streaming Engine & Backend"
           >
-            <Settings size={17} />
+            <Settings size={15} />
           </button>
 
           {/* Mobile Menu Hamburger */}
@@ -966,40 +948,62 @@ export const App: React.FC = () => {
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle Menu"
           >
-            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+            {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
           </button>
         </div>
       </header>
 
-      {/* Mobile Collapsible Header Drawer - Masked Token without exposing keys */}
+      {/* Mobile Collapsible Header Drawer - Clean native mobile profile card */}
       {mobileMenuOpen && (
         <div className="mobile-drawer">
           <div className="mobile-drawer-section">
             <div className="drawer-label">User Account</div>
             {currentUser && (
-              <div style={{ marginBottom: '14px' }}>
-                <UserMenu
-                  user={currentUser}
-                  onLogout={() => {
-                    handleLogout();
-                    setMobileMenuOpen(false);
-                  }}
-                  onViewAccount={() => {
-                    navigateToTab('account');
-                    setMobileMenuOpen(false);
-                  }}
-                  orderCount={
-                    userOrders.filter(
-                      (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
-                    ).length
-                  }
-                />
+              <div className="mobile-user-card">
+                <div className="mobile-user-info">
+                  <div className="user-avatar-wrapper">
+                    {currentUser.picture ? (
+                      <img src={currentUser.picture} alt={currentUser.name} className="user-avatar-img" />
+                    ) : (
+                      <div className="user-avatar-initial">{(currentUser.name || 'U').charAt(0).toUpperCase()}</div>
+                    )}
+                    <span className="user-online-dot" />
+                  </div>
+                  <div className="mobile-user-text">
+                    <div className="mobile-user-name">{currentUser.name}</div>
+                    <div className="mobile-user-email">{currentUser.email}</div>
+                  </div>
+                </div>
+                <div className="mobile-user-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline-cyan btn-sm full-width"
+                    onClick={() => {
+                      navigateToTab('account');
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <UserIcon size={14} />
+                    <span>My Profile &amp; Placed Orders</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger btn-sm full-width"
+                    onClick={() => {
+                      handleLogout();
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <LogOut size={14} />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
               </div>
             )}
 
-            <div className="drawer-label">Navigate Terminal</div>
+            <div className="drawer-label" style={{ marginTop: '14px' }}>Navigate Terminal</div>
             {currentUser && (
-              <div className="page-nav-toggle full-width" style={{ marginBottom: '12px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              <div className="page-nav-toggle full-width" style={{ marginBottom: '12px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 <button
                   className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
                   style={{ flex: '1 1 45%', justifyContent: 'center' }}
@@ -1042,7 +1046,7 @@ export const App: React.FC = () => {
                   }}
                 >
                   <UserIcon size={14} />
-                  <span>Account</span>
+                  <span>Profile &amp; Orders</span>
                 </button>
               </div>
             )}

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { LogOut, ChevronDown, ShoppingBag, ShieldCheck } from 'lucide-react';
+import { LogOut, ChevronDown, ShoppingBag, ShieldCheck, X } from 'lucide-react';
 import type { User } from '../../types/auth';
 
 interface UserMenuProps {
@@ -19,13 +19,17 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
   }, []);
 
   if (!user) return null;
@@ -57,51 +61,68 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             </span>
           )}
         </div>
-        <ChevronDown size={14} className="dropdown-chevron" />
+        <ChevronDown size={14} className="dropdown-chevron hide-on-mobile" />
       </button>
 
       {dropdownOpen && (
-        <div className="user-dropdown-menu">
-          <div className="user-dropdown-header">
-            <div className="dropdown-user-name">{user.name}</div>
-            <div className="dropdown-user-email">{user.email}</div>
-            <div className="dropdown-provider-tag">
-              <ShieldCheck size={12} className="text-green" />
-              <span>{user.provider === 'google' ? 'Google Verified' : 'Email Verified'}</span>
+        <>
+          <div
+            className="user-dropdown-backdrop"
+            onClick={() => setDropdownOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="user-dropdown-menu">
+            <div className="user-dropdown-header">
+              <div className="user-dropdown-header-top">
+                <div className="dropdown-user-name">{user.name}</div>
+                <button
+                  type="button"
+                  className="dropdown-close-btn show-on-mobile"
+                  onClick={() => setDropdownOpen(false)}
+                  aria-label="Close profile menu"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="dropdown-user-email">{user.email}</div>
+              <div className="dropdown-provider-tag">
+                <ShieldCheck size={12} className="text-green" />
+                <span>{user.provider === 'google' ? 'Google Verified' : 'Email Verified'}</span>
+              </div>
             </div>
-          </div>
 
-          <div className="user-dropdown-divider" />
+            <div className="user-dropdown-divider" />
 
-          {onViewAccount && (
+            {onViewAccount && (
+              <button
+                type="button"
+                className="user-dropdown-item"
+                onClick={() => {
+                  setDropdownOpen(false);
+                  onViewAccount();
+                }}
+              >
+                <ShoppingBag size={14} />
+                <span>My Profile &amp; Orders</span>
+                {orderCount > 0 && <span className="dropdown-badge">{orderCount}</span>}
+              </button>
+            )}
+
+            <div className="user-dropdown-divider" />
+
             <button
               type="button"
-              className="user-dropdown-item"
+              className="user-dropdown-item text-danger"
               onClick={() => {
                 setDropdownOpen(false);
-                onViewAccount();
+                onLogout();
               }}
             >
-              <ShoppingBag size={14} />
-              <span>My Orders &amp; Account</span>
-              {orderCount > 0 && <span className="dropdown-badge">{orderCount}</span>}
+              <LogOut size={14} />
+              <span>Sign Out</span>
             </button>
-          )}
-
-          <div className="user-dropdown-divider" />
-
-          <button
-            type="button"
-            className="user-dropdown-item text-danger"
-            onClick={() => {
-              setDropdownOpen(false);
-              onLogout();
-            }}
-          >
-            <LogOut size={14} />
-            <span>Sign Out</span>
-          </button>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
