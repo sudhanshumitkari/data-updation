@@ -354,7 +354,7 @@ class AuthService {
     return this.scriptLoadingPromise;
   }
 
-  public renderGoogleButton(
+    public renderGoogleButton(
     container: HTMLElement,
     onSuccess: (user: User) => void,
     onError: (err: any) => void
@@ -370,6 +370,11 @@ class AuthService {
         const google = (window as any).google;
         if (!google?.accounts?.id) {
           throw new Error('Google Identity Services script failed to load.');
+        }
+
+        // Clean container completely
+        while (container.firstChild) {
+          container.removeChild(container.firstChild);
         }
 
         google.accounts.id.initialize({
@@ -389,9 +394,11 @@ class AuthService {
         google.accounts.id.renderButton(container, {
           theme: 'filled_blue',
           size: 'large',
+          type: 'standard',
           text: 'continue_with',
           shape: 'rectangular',
-          width: '100%',
+          width: 320,
+          logo_alignment: 'left',
         });
       })
       .catch((err) => {

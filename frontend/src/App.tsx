@@ -118,9 +118,12 @@ export const App: React.FC = () => {
   const [paperAccount, setPaperAccount] = useState<PaperTradingAccount>(() =>
     PaperTradingService.getAccount(authService.getUser()?.email)
   );
-  const [globalOrders, setGlobalOrders] = useState<PaperOrder[]>(() => {
+  const [userOrders, setUserOrders] = useState<PaperOrder[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('all_placed_orders_history') || '[]');
+      const email = authService.getUser()?.email?.toLowerCase();
+      const all = JSON.parse(localStorage.getItem('all_placed_orders_history') || '[]');
+      if (!email) return [];
+      return all.filter((o: PaperOrder) => o.user_email?.toLowerCase() === email);
     } catch {
       return [];
     }
@@ -219,26 +222,30 @@ export const App: React.FC = () => {
     });
   }, [flashMap]);
 
-  // Handle incoming order from WebSocket, BroadcastChannel or S3
+  // Handle incoming order from WebSocket, BroadcastChannel or S3 (STRICTLY CURRENT USER ONLY)
   const handleIncomingOrder = useCallback((order: PaperOrder) => {
-    if (!order || !order.id) return;
-    setGlobalOrders((prev) => {
+    if (!order || !order.id || !currentUser?.email) return;
+    const myEmail = currentUser.email.trim().toLowerCase();
+    const orderEmail = order.user_email?.trim().toLowerCase();
+    
+    // Ignore any orders placed by other users
+    if (orderEmail !== myEmail) return;
+
+    setUserOrders((prev) => {
       if (prev.some((o) => o.id === order.id)) return prev;
       return [order, ...prev].slice(0, 100);
     });
 
-    const userName = order.user_name || order.user_email?.split('@')[0] || 'Trader';
-    const userEmail = order.user_email || 'guest';
     setOrderToast({
       id: order.id,
       title: `🔔 Order Placed: ${order.side} ${order.quantity} ${order.symbol}`,
-      subtitle: `@ ₹${order.entry_price.toFixed(2)} by ${userName} (${userEmail})`,
+      subtitle: `@ ₹${order.entry_price.toFixed(2)} - Confirmed for ${currentUser.email}`,
     });
 
     setTimeout(() => {
       setOrderToast((curr) => (curr?.id === order.id ? null : curr));
     }, 6000);
-  }, []);
+  }, [currentUser?.email]);
 
   // Check authentication session and handle URL routes on initial mount
   useEffect(() => {
@@ -328,17 +335,32 @@ export const App: React.FC = () => {
     window.history.pushState({}, '', '/login');
   };
 
-  // Listen to cross-tab / multi-tab order notifications
+  // Synchronize orders when currentUser changes
+  useEffect(() => {
+    if (!currentUser?.email) {
+      setUserOrders([]);
+      return;
+    }
+    const myEmail = currentUser.email.trim().toLowerCase();
+    try {
+      const all = JSON.parse(localStorage.getItem('all_placed_orders_history') || '[]');
+      setUserOrders(all.filter((o: PaperOrder) => o.user_email?.trim().toLowerCase() === myEmail));
+    } catch {
+      setUserOrders([]);
+    }
+  }, [currentUser?.email]);
+
+  // Listen to cross-tab order notifications for the current user
   useEffect(() => {
     let ch: BroadcastChannel | null = null;
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       try {
         ch = new BroadcastChannel('paper_trading_orders');
         ch.onmessage = (e) => {
-          if (e.data?.type === 'ORDER_PLACED') {
+          if (e.data?.type === 'ORDER_PLACED' && e.data?.order) {
             handleIncomingOrder(e.data.order);
-          } else if (e.data?.type === 'ORDER_CLOSED') {
-            setGlobalOrders((prev) =>
+          } else if (e.data?.type === 'ORDER_CLOSED' && e.data?.trade) {
+            setUserOrders((prev) =>
               prev.map((o) => (o.id === e.data.trade?.id ? { ...o, status: 'CLOSED' } : o))
             );
           }
@@ -350,18 +372,20 @@ export const App: React.FC = () => {
     };
   }, [handleIncomingOrder]);
 
-  // Periodic global orders fetch from backend or S3
+  // Periodic user orders fetch from backend
   useEffect(() => {
+    if (!currentUser?.email) return;
     const fetchOrders = async () => {
-      const orders = await PaperTradingService.fetchAllGlobalOrders(endpoints.apiBase);
-      if (orders && orders.length > 0) {
-        setGlobalOrders(orders);
+      const myEmail = currentUser.email.trim().toLowerCase();
+      const orders = await PaperTradingService.fetchAllGlobalOrders(endpoints.apiBase, myEmail);
+      if (orders) {
+        setUserOrders(orders.filter((o) => o.user_email?.trim().toLowerCase() === myEmail));
       }
     };
     fetchOrders();
     const interval = setInterval(fetchOrders, 4000);
     return () => clearInterval(interval);
-  }, [endpoints.apiBase]);
+  }, [endpoints.apiBase, currentUser?.email]);
 
   // Connect to live Upstox with token
   const handleConnectUpstox = useCallback(async (tokenToUse?: string) => {
@@ -494,12 +518,12 @@ export const App: React.FC = () => {
             } else if (message.type === 'order_placed') {
               handleIncomingOrder(message.data);
             } else if (message.type === 'order_closed') {
-              setGlobalOrders((prev) =>
-                prev.map((o) => (o.id === message.data.id ? { ...o, status: 'CLOSED' } : o))
+              setUserOrders((prev) =>
+                prev.map((o) => (o.id === message.data?.id ? { ...o, status: 'CLOSED' } : o))
               );
             } else if (message.type === 'order_canceled') {
-              setGlobalOrders((prev) =>
-                prev.map((o) => (o.id === message.data.id ? { ...o, status: 'CANCELLED' } : o))
+              setUserOrders((prev) =>
+                prev.map((o) => (o.id === message.data?.id ? { ...o, status: 'CANCELLED' } : o))
               );
             }
           } catch (err) {
@@ -729,25 +753,29 @@ export const App: React.FC = () => {
     );
   }
 
+  const handleAuthSuccess = useCallback((u: User, redirectTo?: string) => {
+    setCurrentUser(u);
+    setPaperAccount(PaperTradingService.getAccount(u.email));
+    const target = redirectTo || '/market';
+    if (target.includes('/signals')) setActiveTab('signals');
+    else if (target.includes('/trade')) setActiveTab('trade');
+    else if (target.includes('/account')) setActiveTab('account');
+    else setActiveTab('market');
+    window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
+  }, []);
+
+  const handleAuthNavigate = useCallback((view: AuthView) => {
+    setAuthView(view);
+    window.history.pushState({}, '', `/${view}`);
+  }, []);
+
   if (!currentUser) {
     return (
       <AuthPage
         initialView={authView}
         redirectUrl={redirectPath}
-        onAuthSuccess={(u: User, redirectTo?: string) => {
-          setCurrentUser(u);
-          setPaperAccount(PaperTradingService.getAccount(u.email));
-          const target = redirectTo || '/market';
-          if (target.includes('/signals')) setActiveTab('signals');
-          else if (target.includes('/trade')) setActiveTab('trade');
-          else if (target.includes('/account')) setActiveTab('account');
-          else setActiveTab('market');
-          window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
-        }}
-        onNavigate={(view: AuthView) => {
-          setAuthView(view);
-          window.history.pushState({}, '', `/${view}`);
-        }}
+        onAuthSuccess={handleAuthSuccess}
+        onNavigate={handleAuthNavigate}
       />
     );
   }
@@ -909,7 +937,7 @@ export const App: React.FC = () => {
               onLogout={handleLogout}
               onViewAccount={() => navigateToTab('account')}
               orderCount={
-                globalOrders.filter(
+                userOrders.filter(
                   (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
                 ).length
               }
@@ -954,7 +982,7 @@ export const App: React.FC = () => {
                     setMobileMenuOpen(false);
                   }}
                   orderCount={
-                    globalOrders.filter(
+                    userOrders.filter(
                       (o) => o.user_email?.toLowerCase() === currentUser?.email?.toLowerCase()
                     ).length
                   }
@@ -1516,14 +1544,14 @@ export const App: React.FC = () => {
           formatVolume={formatVolume}
           initialStockKey={tradePrefillKey}
           currentUser={currentUser}
-          globalOrders={globalOrders}
+          globalOrders={userOrders}
           apiBase={endpoints.apiBase}
         />
       ) : (
         <AccountPage
           user={currentUser}
           account={paperAccount}
-          globalOrders={globalOrders}
+          globalOrders={userOrders}
           onLogout={handleLogout}
           onGoToTrade={() => navigateToTab('trade')}
           formatINR={formatINR}

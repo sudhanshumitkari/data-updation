@@ -474,41 +474,36 @@ export class PaperTradingService {
     } catch {}
   }
 
-  public static async fetchAllGlobalOrders(apiBase?: string): Promise<PaperOrder[]> {
+  public static async fetchAllGlobalOrders(apiBase?: string, userEmail?: string): Promise<PaperOrder[]> {
     let serverOrders: PaperOrder[] = [];
+    const cleanEmail = userEmail?.trim().toLowerCase();
 
-    // 1. Try Backend API
+    // 1. Try Backend API strictly filtered by userEmail
     if (apiBase) {
       try {
-        const res = await fetch(`${apiBase}/api/orders`);
+        const url = cleanEmail
+          ? `${apiBase}/api/orders?email=${encodeURIComponent(cleanEmail)}`
+          : `${apiBase}/api/orders`;
+        const res = await fetch(url);
         if (res.ok) {
           serverOrders = await res.json();
         }
       } catch {}
     }
 
-    // 2. If Backend empty or unreachable, try AWS S3
-    if (serverOrders.length === 0 && awsS3Service.isAvailable()) {
-      try {
-        serverOrders = await awsS3Service.fetchOrdersFromS3();
-      } catch {}
-    }
-
-    // 3. Fallback to LocalStorage & merge
+    // 2. Local fallback strictly filtered to userEmail
     const localOrders = this.getLocalGlobalOrders();
     const mergedMap = new Map<string, PaperOrder>();
 
     [...serverOrders, ...localOrders].forEach((ord) => {
       if (ord && ord.id && !mergedMap.has(ord.id)) {
-        mergedMap.set(ord.id, ord);
+        if (!cleanEmail || (ord.user_email && ord.user_email.trim().toLowerCase() === cleanEmail)) {
+          mergedMap.set(ord.id, ord);
+        }
       }
     });
 
     const result = Array.from(mergedMap.values()).sort((a, b) => b.created_at - a.created_at);
-    try {
-      localStorage.setItem(GLOBAL_ORDERS_KEY, JSON.stringify(result));
-    } catch {}
-
     return result;
   }
 }

@@ -52,6 +52,14 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
   globalOrders = [],
   apiBase,
 }) => {
+  const myOrders = useMemo(() => {
+    if (!currentUser?.email) return [];
+    const cleanEmail = currentUser.email.trim().toLowerCase();
+    return globalOrders.filter(
+      (o) => o.user_email && o.user_email.trim().toLowerCase() === cleanEmail
+    );
+  }, [globalOrders, currentUser?.email]);
+
   // Order Form State
   const [selectedKey, setSelectedKey] = useState<string>(() => {
     if (initialStockKey && snapshots.has(initialStockKey)) return initialStockKey;
@@ -71,7 +79,6 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
 
   // Active Bottom Tab
   const [activeBottomTab, setActiveBottomTab] = useState<'positions' | 'pending' | 'history' | 'feed'>('positions');
-  const [feedFilter, setFeedFilter] = useState<'all' | 'mine'>('all');
 
   // Currently selected stock snapshot
   const activeSnap = useMemo(() => {
@@ -756,7 +763,7 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
               onClick={() => setActiveBottomTab('feed')}
             >
               <Activity size={14} />
-              <span>Live Order Feed ({globalOrders.length})</span>
+              <span>My Orders ({myOrders.length})</span>
               <span className="live-indicator-dot" />
             </button>
           </div>
@@ -1030,56 +1037,22 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
                   <div className="flex-center gap-2">
                     <span className="feed-pulse-indicator" />
                     <div>
-                      <strong className="text-white text-sm">Live Order Feed (All Users)</strong>
+                      <strong className="text-white text-sm">My Placed Orders ({myOrders.length})</strong>
                       <p className="text-xs text-muted">
-                        Whenever anyone places an order anywhere, it shows on this screen in real time.
+                        Orders placed with your account: {currentUser?.email || 'Logged in trader'}
                       </p>
                     </div>
-                  </div>
-
-                  <div className="feed-filter-toggle">
-                    <button
-                      type="button"
-                      className={`filter-btn ${feedFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setFeedFilter('all')}
-                    >
-                      All Orders ({globalOrders.length})
-                    </button>
-                    {currentUser && (
-                      <button
-                        type="button"
-                        className={`filter-btn ${feedFilter === 'mine' ? 'active' : ''}`}
-                        onClick={() => setFeedFilter('mine')}
-                      >
-                        Only My Orders (
-                        {
-                          globalOrders.filter(
-                            (o) => o.user_email?.toLowerCase() === currentUser.email.toLowerCase()
-                          ).length
-                        }
-                        )
-                      </button>
-                    )}
                   </div>
                 </div>
 
                 {(() => {
-                  const filtered =
-                    feedFilter === 'mine' && currentUser
-                      ? globalOrders.filter(
-                          (o) => o.user_email?.toLowerCase() === currentUser.email.toLowerCase()
-                        )
-                      : globalOrders;
-
-                  if (filtered.length === 0) {
+                  if (myOrders.length === 0) {
                     return (
                       <div className="empty-records-box">
                         <Activity size={32} className="text-muted" />
                         <p>No orders placed yet.</p>
                         <span className="text-xs text-muted">
-                          {feedFilter === 'mine'
-                            ? 'You have not placed any orders yet. Place an order on the left!'
-                            : 'Place a Market or Limit order above to see it appear here immediately.'}
+                          You have not placed any orders yet. Select a stock above and place a Market or Limit order!
                         </span>
                       </div>
                     );
@@ -1087,7 +1060,7 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
 
                   return (
                     <div className="feed-list">
-                      {filtered.map((ord) => {
+                      {myOrders.map((ord) => {
                         const isMine =
                           currentUser &&
                           ord.user_email?.toLowerCase() === currentUser.email.toLowerCase();

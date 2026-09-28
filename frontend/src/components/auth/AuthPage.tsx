@@ -74,23 +74,36 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   }, []);
 
+  const onAuthSuccessRef = useRef(onAuthSuccess);
+  onAuthSuccessRef.current = onAuthSuccess;
+  const redirectUrlRef = useRef(redirectUrl);
+  redirectUrlRef.current = redirectUrl;
+
   useEffect(() => {
-    if (view === 'login' || view === 'signup') {
-      const clientId = authService.getGoogleClientId();
-      if (clientId && googleBtnMountRef.current) {
-        googleBtnMountRef.current.innerHTML = '';
-        authService.renderGoogleButton(
-          googleBtnMountRef.current,
-          (authenticatedUser) => {
-            onAuthSuccess(authenticatedUser, redirectUrl);
-          },
-          (err) => {
-            setErrorMessage(err.message || 'Google authentication was cancelled or failed.');
-          }
-        );
-      }
-    }
-  }, [view, onAuthSuccess, redirectUrl]);
+    if (view !== 'login' && view !== 'signup') return;
+    let active = true;
+
+    const timer = setTimeout(() => {
+      const container = googleBtnMountRef.current;
+      if (!container || !active) return;
+
+      container.innerHTML = '';
+      authService.renderGoogleButton(
+        container,
+        (authenticatedUser) => {
+          if (active) onAuthSuccessRef.current(authenticatedUser, redirectUrlRef.current);
+        },
+        (err) => {
+          if (active) setErrorMessage(err.message || 'Google authentication was cancelled or failed.');
+        }
+      );
+    }, 30);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [view]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
