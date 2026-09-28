@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Wallet,
   User as UserIcon,
+  Activity,
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -518,12 +519,12 @@ export const App: React.FC = () => {
             } else if (message.type === 'order_placed') {
               handleIncomingOrder(message.data);
             } else if (message.type === 'order_closed') {
-              setGlobalOrders((prev) =>
-                prev.map((o) => (o.id === message.data.id ? { ...o, status: 'CLOSED' } : o))
+              setUserOrders((prev: PaperOrder[]) =>
+                prev.map((o: PaperOrder) => (o.id === message.data.id ? { ...o, status: 'CLOSED' } : o))
               );
             } else if (message.type === 'order_canceled') {
-              setGlobalOrders((prev) =>
-                prev.map((o) => (o.id === message.data.id ? { ...o, status: 'CANCELLED' } : o))
+              setUserOrders((prev: PaperOrder[]) =>
+                prev.map((o: PaperOrder) => (o.id === message.data.id ? { ...o, status: 'CANCELLED' } : o))
               );
             }
           } catch (err) {
@@ -786,10 +787,16 @@ export const App: React.FC = () => {
       <header className="terminal-header">
         <div className="header-left">
           <div className="brand-logo">
-            <BarChart3 className="text-cyan" size={22} />
+            <div className="tv-header-icon-box" style={{ position: 'relative' }}>
+              <BarChart3 className="text-blue" size={18} />
+              <Activity className="text-green" size={11} style={{ position: 'absolute', bottom: -1, right: -1 }} />
+            </div>
             <div>
-              <div className="brand-title">UPSTOX LIVE TERMINAL</div>
-              <div className="brand-subtitle">NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'} &bull; Auto-Connect</div>
+              <div className="brand-title">
+                <span>STOCKPULSE</span>
+                <span className="tv-pro-badge">PRO</span>
+              </div>
+              <div className="brand-subtitle">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
             </div>
           </div>
 
@@ -1558,6 +1565,57 @@ export const App: React.FC = () => {
         />
       )}
         </>
+
+      {/* TradingView Mobile Bottom Navigation Dock */}
+      {currentUser && (
+        <nav className="tv-mobile-bottom-dock" aria-label="Mobile Navigation">
+          <button
+            type="button"
+            className={`tv-dock-btn ${activeTab === 'market' ? 'active' : ''}`}
+            onClick={() => navigateToTab('market')}
+          >
+            <div className="tv-dock-icon-wrapper">
+              <BarChart3 size={20} />
+            </div>
+            <span className="tv-dock-label">Watchlist</span>
+            {activeTab === 'market' && <span className="tv-dock-indicator" />}
+          </button>
+          <button
+            type="button"
+            className={`tv-dock-btn ${activeTab === 'signals' ? 'active' : ''}`}
+            onClick={() => navigateToTab('signals')}
+          >
+            <div className="tv-dock-icon-wrapper">
+              <TrendingUp size={20} />
+            </div>
+            <span className="tv-dock-label">Signals</span>
+            {activeTab === 'signals' && <span className="tv-dock-indicator" />}
+          </button>
+          <button
+            type="button"
+            className={`tv-dock-btn ${activeTab === 'trade' ? 'active' : ''}`}
+            onClick={() => navigateToTab('trade')}
+          >
+            <div className="tv-dock-icon-wrapper">
+              <Wallet size={20} />
+            </div>
+            <span className="tv-dock-label">Trade</span>
+            {activeTab === 'trade' && <span className="tv-dock-indicator" />}
+          </button>
+          <button
+            type="button"
+            className={`tv-dock-btn ${activeTab === 'account' ? 'active' : ''}`}
+            onClick={() => navigateToTab('account')}
+          >
+            <div className="tv-dock-icon-wrapper">
+              <UserIcon size={20} />
+              {userOrders.length > 0 && <span className="tv-dock-badge">{userOrders.length}</span>}
+            </div>
+            <span className="tv-dock-label">Account</span>
+            {activeTab === 'account' && <span className="tv-dock-indicator" />}
+          </button>
+        </nav>
+      )}
 
       {/* Terminal Footer */}
       <footer className="terminal-footer">
