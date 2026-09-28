@@ -717,6 +717,41 @@ export const App: React.FC = () => {
 
   const hasSavedToken = Boolean(getInitialToken());
 
+  if (isCheckingAuth) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#0a0e17' }}>
+        <div style={{ textAlign: 'center', color: '#8892b0' }}>
+          <div className="auth-spinner" style={{ width: 44, height: 44, margin: '0 auto 16px', border: '3px solid rgba(0, 210, 255, 0.2)', borderTopColor: '#00d2ff', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <h3 style={{ color: '#fff', fontSize: '18px', fontWeight: 600, marginBottom: '6px' }}>Securing Terminal Session...</h3>
+          <p style={{ fontSize: '13px', margin: 0 }}>Verifying cryptographic session & authorization tokens</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <AuthPage
+        initialView={authView}
+        redirectUrl={redirectPath}
+        onAuthSuccess={(u: User, redirectTo?: string) => {
+          setCurrentUser(u);
+          setPaperAccount(PaperTradingService.getAccount(u.email));
+          const target = redirectTo || '/market';
+          if (target.includes('/signals')) setActiveTab('signals');
+          else if (target.includes('/trade')) setActiveTab('trade');
+          else if (target.includes('/account')) setActiveTab('account');
+          else setActiveTab('market');
+          window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
+        }}
+        onNavigate={(view: AuthView) => {
+          setAuthView(view);
+          window.history.pushState({}, '', `/${view}`);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="terminal-container">
       {/* Top Header */}
@@ -1034,38 +1069,8 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {isCheckingAuth ? (
-        <main className="terminal-main-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
-          <div style={{ textAlign: 'center', color: '#8892b0' }}>
-            <div className="auth-spinner" style={{ width: 44, height: 44, margin: '0 auto 16px', border: '3px solid rgba(0, 210, 255, 0.2)', borderTopColor: '#00d2ff', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-            <h3 style={{ color: '#fff', fontSize: '18px', fontWeight: 600, marginBottom: '6px' }}>Securing Terminal Session...</h3>
-            <p style={{ fontSize: '13px', margin: 0 }}>Verifying cryptographic session & authorization tokens</p>
-          </div>
-        </main>
-      ) : !currentUser ? (
-        <main className="terminal-main-container">
-          <AuthPage
-            initialView={authView}
-            redirectUrl={redirectPath}
-            onAuthSuccess={(u: User, redirectTo?: string) => {
-              setCurrentUser(u);
-              setPaperAccount(PaperTradingService.getAccount(u.email));
-              const target = redirectTo || '/market';
-              if (target.includes('/signals')) setActiveTab('signals');
-              else if (target.includes('/trade')) setActiveTab('trade');
-              else if (target.includes('/account')) setActiveTab('account');
-              else setActiveTab('market');
-              window.history.replaceState({}, '', target.startsWith('/') ? target : `/${target}`);
-            }}
-            onNavigate={(view: AuthView) => {
-              setAuthView(view);
-              window.history.pushState({}, '', `/${view}`);
-            }}
-          />
-        </main>
-      ) : (
-        /* LOGGED IN: SHOW ALL CONTENT */
-        <>
+      {/* LOGGED IN: SHOW ALL CONTENT */}
+      <>
           {/* Auto-Connect Status Notification Banner */}
           {!status.is_connected && (
             <div className="alert-strip">
@@ -1525,7 +1530,6 @@ export const App: React.FC = () => {
         />
       )}
         </>
-      )}
 
       {/* Terminal Footer */}
       <footer className="terminal-footer">
