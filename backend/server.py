@@ -4,10 +4,10 @@ import json
 import time
 import asyncio
 import logging
-from typing import Set, Dict, Any, List
+from typing import Set, Dict, Any, List, Optional
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
@@ -136,6 +136,7 @@ def disconnect_upstox():
     return {"status": "success", "message": "Disconnected from Upstox."}
 
 from orders_manager import orders_manager
+from auth_manager import auth_manager
 
 class ChangeModeRequest(BaseModel):
     instrument_keys: List[str]
@@ -246,12 +247,155 @@ async def websocket_endpoint(websocket: WebSocket):
         if websocket in connected_clients:
             connected_clients.remove(websocket)
 
-# Mount frontend production build if available
+# --- Authentication Endpoints ---
+
+class GoogleAuthRequest(BaseModel):
+    credential: Optional[str] = None
+    profile: Optional[Dict[str, Any]] = None
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+class SignupRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: str
+
+@app.post("/api/auth/google")
+def auth_google_endpoint(req: GoogleAuthRequest):
+    try:
+        user, token, expires_at = auth_manager.google_login(req.credential, req.profile)
+        return {
+            "status": "success",
+            "user": user,
+            "token": token,
+            "expiresAt": expires_at,
+            "message": "Signed in successfully with Google."
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Google auth error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to authenticate with Google.")
+
+@app.post("/api/auth/signup")
+def auth_signup_endpoint(req: SignupRequest):
+    try:
+        user, token, expires_at = auth_manager.signup(req.name, req.email, req.password)
+        return {
+            "status": "success",
+            "user": user,
+            "token": token,
+            "expiresAt": expires_at,
+            "message": "Account created successfully."
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Signup error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create account.")
+
+@app.post("/api/auth/login")
+def auth_login_endpoint(req: LoginRequest):
+    try:
+        user, token, expires_at = auth_manager.login(req.email, req.password)
+        return {
+            "status": "success",
+            "user": user,
+            "token": token,
+            "expiresAt": expires_at,
+            "message": "Signed in successfully."
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Login error: {e}")
+        raise HTTPException(status_code=500, detail="Authentication failed.")
+
+@app.get("/api/auth/me")
+def auth_me_endpoint(authorization: Optional[str] = Header(None)):
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    user = auth_manager.get_user_by_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Session expired or invalid")
+    return {"status": "success", "user": user}
+
+@app.post("/api/auth/forgot-password")
+def auth_forgot_password_endpoint(req: ForgotPasswordRequest):
+    try:
+        token, email = auth_manager.create_password_reset(req.email)
+        reset_link = f"/login?reset_token={token}"
+        return {
+            "status": "success",
+            "message": f"Password reset instructions generated for {email}.",
+            "reset_token": token,
+            "reset_link": reset_link
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Forgot password error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to process password reset.")
+
+@app.get("/api/auth/verify-reset-token")
+def auth_verify_reset_token_endpoint(token: str):
+    valid, email = auth_manager.verify_reset_token(token)
+    if not valid:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token.")
+    return {"status": "success", "valid": True, "email": email}
+
+@app.post("/api/auth/reset-password")
+def auth_reset_password_endpoint(req: ResetPasswordRequest):
+    try:
+        auth_manager.reset_password(req.token, req.password)
+        return {"status": "success", "message": "Password reset successfully. You can now sign in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Reset password error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to reset password.")
+
+@app.post("/api/auth/logout")
+def auth_logout_endpoint(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:].strip()
+        auth_manager.revoke_session(token)
+    return {"status": "success", "message": "Logged out."}
+
+# Mount frontend production build if available (SPA routing compatible)
 frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
 if os.path.exists(frontend_dist):
     from fastapi.staticfiles import StaticFiles
-    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
-    logger.info(f"Mounted frontend dist from: {frontend_dist}")
+    from fastapi.responses import FileResponse
+
+    assets_dir = os.path.join(frontend_dist, "assets")
+    if os.path.exists(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="Not Found")
+        file_path = os.path.join(frontend_dist, full_path)
+        if os.path.isfile(file_path):
+            return FileResponse(file_path)
+        index_file = os.path.join(frontend_dist, "index.html")
+        if os.path.exists(index_file):
+            return FileResponse(index_file)
+        raise HTTPException(status_code=404, detail="Not Found")
+    logger.info(f"Mounted frontend dist SPA from: {frontend_dist}")
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="info")
