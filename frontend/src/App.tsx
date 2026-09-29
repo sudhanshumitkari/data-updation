@@ -802,30 +802,25 @@ export const App: React.FC = () => {
           <div className="status-badges hide-on-tiny">
             <div className={`status-pill ${status.is_connected ? 'pill-connected' : 'pill-disconnected'}`}>
               <span className="pulsing-dot"></span>
-              <span className="hide-on-compact">{status.is_connected ? 'NSE LIVE' : 'OFFLINE'}</span>
-              <span className="show-on-compact-inline">{status.is_connected ? 'LIVE' : 'OFF'}</span>
-            </div>
-
-            <div className="metric-pill hide-on-compact">
-              {status.is_connected || (streamMode === 'backend' && wsConnected) ? (
-                <Wifi size={12} className="text-green" />
-              ) : (
-                <WifiOff size={12} className="text-red" />
-              )}
-              <span>{streamMode === 'direct' ? 'Direct WS' : wsConnected ? 'Backend WS' : 'Offline'}</span>
+              {status.is_connected ? 'LIVE' : 'AWAITING CONNECTION'}
             </div>
 
             <div className="metric-pill">
-              <Zap size={12} className="text-yellow" />
-              <span>
-                <strong>{status.ticks_per_sec.toLocaleString()}</strong>
-                <span className="hide-on-compact"> ticks/s</span>
-                <span className="show-on-compact-inline"> t/s</span>
-              </span>
+              {status.is_connected || (streamMode === 'backend' && wsConnected) ? (
+                <Wifi size={13} className="text-green" />
+              ) : (
+                <WifiOff size={13} className="text-red" />
+              )}
+              <span>{streamMode === 'direct' ? 'Direct WS Feed' : wsConnected ? 'Backend WS' : 'Offline'}</span>
             </div>
 
-            <div className="metric-pill hide-on-medium">
-              <Layers size={12} className="text-purple" />
+            <div className="metric-pill hide-on-mobile">
+              <Zap size={13} className="text-yellow" />
+              <span><strong>{status.ticks_per_sec.toLocaleString()}</strong> ticks/s</span>
+            </div>
+
+            <div className="metric-pill hide-on-mobile">
+              <Layers size={13} className="text-purple" />
               <span><strong>{displayedList.length}</strong> / {rawInstruments.length}</span>
             </div>
           </div>

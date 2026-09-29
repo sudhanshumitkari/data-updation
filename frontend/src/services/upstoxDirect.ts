@@ -114,7 +114,7 @@ export class UpstoxDirectStreamer {
     if (!token.startsWith('eyJ') && token.length < 100) {
       this.connectionError =
         "The entered key looks like an API Key/Secret, NOT an OAuth Access Token. " +
-        "Market stream requires a daily OAuth token (starting with 'eyJ...').";
+        "Live data stream requires a daily OAuth token (starting with 'eyJ...').";
       this.notifyStatus();
       return { status: 'error', message: this.connectionError };
     }
@@ -125,7 +125,7 @@ export class UpstoxDirectStreamer {
     this.notifyStatus();
 
     try {
-      // Step 1: Authorize feed endpoint directly with live API
+      // Step 1: Authorize feed endpoint directly with Upstox API
       const authUrl = 'https://api.upstox.com/v3/feed/market-data-feed/authorize';
       let res = await fetch(authUrl, {
         method: 'GET',
