@@ -10,7 +10,6 @@ import {
   Wifi,
   WifiOff,
   AlertCircle,
-  Settings,
   LayoutGrid,
   Table as TableIcon,
   Menu,
@@ -98,10 +97,10 @@ const buildInitialSnapshots = (): Map<string, MarketSnapshot> => {
 };
 
 export const App: React.FC = () => {
-  const [endpoints, setEndpoints] = useState(getEndpoints);
+  const [endpoints] = useState(getEndpoints);
 
   // Streaming mode: 'direct' (Browser -> Upstox WebSocket) or 'backend' (C++ DLL -> FastAPI)
-  const [streamMode, setStreamMode] = useState<'direct' | 'backend'>(() => {
+  const [streamMode] = useState<'direct' | 'backend'>(() => {
     const saved = localStorage.getItem('stream_mode');
     if (saved === 'direct' || saved === 'backend') return saved;
     return 'direct';
@@ -131,8 +130,6 @@ export const App: React.FC = () => {
   });
   const [orderToast, setOrderToast] = useState<{ id: string; title: string; subtitle: string } | null>(null);
   const [tradePrefillKey, setTradePrefillKey] = useState<string | null>(null);
-  const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
-  const [customBackendInput, setCustomBackendInput] = useState<string>(() => localStorage.getItem('backend_url') || '');
 
   // Secret / Masked token visibility
   const [showToken, setShowToken] = useState<boolean>(false);
@@ -571,28 +568,6 @@ export const App: React.FC = () => {
     return () => clearInterval(timer);
   }, [streamMode, endpoints.apiBase]);
 
-  // Save backend URL setting
-  const handleSaveSettings = (newMode: 'direct' | 'backend', newUrl: string) => {
-    setStreamMode(newMode);
-    localStorage.setItem('stream_mode', newMode);
-
-    const cleanUrl = newUrl.trim();
-    if (cleanUrl) {
-      localStorage.setItem('backend_url', cleanUrl);
-    } else {
-      localStorage.removeItem('backend_url');
-    }
-    setEndpoints(getEndpoints());
-    setShowSettingsModal(false);
-    autoConnectAttemptedRef.current = false;
-
-    // Trigger reconnect if token exists
-    const token = getInitialToken();
-    if (token) {
-      handleConnectUpstox(token);
-    }
-  };
-
   // Handle column sorting
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -973,15 +948,6 @@ export const App: React.FC = () => {
               }
             />
           )}
-
-          {/* Settings Button */}
-          <button
-            className="icon-btn"
-            onClick={() => setShowSettingsModal(true)}
-            title="Configure Streaming Engine & Backend"
-          >
-            <Settings size={17} />
-          </button>
 
           {/* Mobile Menu Hamburger */}
           <button
@@ -1935,125 +1901,6 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* Settings Modal - Masked Token without exposing keys */}
-      {showSettingsModal && (
-        <div className="modal-backdrop" onClick={() => setShowSettingsModal(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div className="flex-center gap-2">
-                <Settings size={18} className="text-cyan" />
-                <h3>Streaming & Backend Settings</h3>
-              </div>
-              <button className="btn-close" onClick={() => setShowSettingsModal(false)}>×</button>
-            </div>
-
-            <div className="modal-body">
-              <div className="form-group">
-                <label>Streaming Feed Engine</label>
-                <div className="flex-col gap-2" style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
-                    <input
-                      type="radio"
-                      name="streamMode"
-                      value="direct"
-                      checked={streamMode === 'direct'}
-                      onChange={() => setStreamMode('direct')}
-                    />
-                    <div>
-                      <strong>Direct Upstox WebSocket (Recommended for Vercel)</strong>
-                      <div className="text-muted" style={{ fontSize: '11px' }}>
-                        Streams ticks directly inside your browser from Upstox. No backend server needed.
-                      </div>
-                    </div>
-                  </label>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
-                    <input
-                      type="radio"
-                      name="streamMode"
-                      value="backend"
-                      checked={streamMode === 'backend'}
-                      onChange={() => setStreamMode('backend')}
-                    />
-                    <div>
-                      <strong>C++ Native Engine Backend (Local/Custom Server)</strong>
-                      <div className="text-muted" style={{ fontSize: '11px' }}>
-                        Connects to Python FastAPI + C++ Clang DLL engine at <code>http://127.0.0.1:8000</code>.
-                      </div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              {streamMode === 'backend' && (
-                <div className="form-group">
-                  <label>Backend API Server URL</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. http://127.0.0.1:8000"
-                    value={customBackendInput}
-                    onChange={(e) => setCustomBackendInput(e.target.value)}
-                    className="header-token-input full-width"
-                  />
-                  <div className="input-hint">
-                    Current active endpoint: <code>{endpoints.apiBase}</code>
-                  </div>
-                </div>
-              )}
-
-              <div className="form-group">
-                <label>Saved Upstox Access Token</label>
-                <div className="token-input-wrapper">
-                  <input
-                    type={showToken ? 'text' : 'password'}
-                    value={tokenInput}
-                    onChange={(e) => setTokenInput(e.target.value)}
-                    placeholder="Access Token (Masked)"
-                    className="header-token-input full-width masked-input"
-                    autoComplete="off"
-                  />
-                  <button
-                    type="button"
-                    className="toggle-visibility-btn"
-                    onClick={() => setShowToken(!showToken)}
-                    title={showToken ? 'Hide Token' : 'Show Token'}
-                  >
-                    {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                </div>
-                <div className="input-hint">
-                  Saved securely in browser & environment. Never shown in plain text.
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer">
-              <button
-                className="btn btn-secondary"
-                onClick={() => {
-                  localStorage.removeItem('backend_url');
-                  localStorage.removeItem('stream_mode');
-                  setCustomBackendInput('');
-                  setStreamMode('direct');
-                  setEndpoints(getEndpoints());
-                  setShowSettingsModal(false);
-                }}
-              >
-                Reset to Default
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => handleSaveSettings(streamMode, customBackendInput)}
-              >
-                Save & Connect
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-
 
       {/* Real-Time Order Placed Toast Alert */}
       {orderToast && (
