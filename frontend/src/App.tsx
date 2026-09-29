@@ -794,7 +794,7 @@ export const App: React.FC = () => {
                 <span>STOCKPULSE</span>
                 <span className="tv-pro-badge">PRO</span>
               </div>
-              <div className="brand-subtitle">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
+              <div className="brand-subtitle hide-on-compact">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
             </div>
           </div>
 
@@ -802,25 +802,30 @@ export const App: React.FC = () => {
           <div className="status-badges hide-on-tiny">
             <div className={`status-pill ${status.is_connected ? 'pill-connected' : 'pill-disconnected'}`}>
               <span className="pulsing-dot"></span>
-              {status.is_connected ? 'UPSTOX LIVE' : 'AWAITING CONNECTION'}
+              <span className="hide-on-compact">{status.is_connected ? 'UPSTOX LIVE' : 'OFFLINE'}</span>
+              <span className="show-on-compact-inline">{status.is_connected ? 'LIVE' : 'OFF'}</span>
+            </div>
+
+            <div className="metric-pill hide-on-compact">
+              {status.is_connected || (streamMode === 'backend' && wsConnected) ? (
+                <Wifi size={12} className="text-green" />
+              ) : (
+                <WifiOff size={12} className="text-red" />
+              )}
+              <span>{streamMode === 'direct' ? 'Direct WS' : wsConnected ? 'Backend WS' : 'Offline'}</span>
             </div>
 
             <div className="metric-pill">
-              {status.is_connected || (streamMode === 'backend' && wsConnected) ? (
-                <Wifi size={13} className="text-green" />
-              ) : (
-                <WifiOff size={13} className="text-red" />
-              )}
-              <span>{streamMode === 'direct' ? 'Direct WS Feed' : wsConnected ? 'Backend WS' : 'Offline'}</span>
+              <Zap size={12} className="text-yellow" />
+              <span>
+                <strong>{status.ticks_per_sec.toLocaleString()}</strong>
+                <span className="hide-on-compact"> ticks/s</span>
+                <span className="show-on-compact-inline"> t/s</span>
+              </span>
             </div>
 
-            <div className="metric-pill hide-on-mobile">
-              <Zap size={13} className="text-yellow" />
-              <span><strong>{status.ticks_per_sec.toLocaleString()}</strong> ticks/s</span>
-            </div>
-
-            <div className="metric-pill hide-on-mobile">
-              <Layers size={13} className="text-purple" />
+            <div className="metric-pill hide-on-medium">
+              <Layers size={12} className="text-purple" />
               <span><strong>{displayedList.length}</strong> / {rawInstruments.length}</span>
             </div>
           </div>
@@ -830,13 +835,13 @@ export const App: React.FC = () => {
         <div className="header-actions">
           {/* Main Navigation: Watchlist vs Order Flow Signals */}
           {currentUser && (
-            <div className="page-nav-toggle hide-on-tiny">
+            <div className="page-nav-toggle hide-on-mobile">
               <button
                 className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
                 onClick={() => navigateToTab('market')}
                 title="All 831 Instruments Watchlist"
               >
-                <BarChart3 size={14} />
+                <BarChart3 size={13} />
                 <span>Watchlist</span>
               </button>
               <button
@@ -844,24 +849,24 @@ export const App: React.FC = () => {
                 onClick={() => navigateToTab('signals')}
                 title="Classified Upside vs Downside Market Depth Signals"
               >
-                <TrendingUp size={14} />
-                <span>Order Flow Signals</span>
+                <TrendingUp size={13} />
+                <span><span className="hide-on-compact">Order Flow </span>Signals</span>
               </button>
               <button
                 className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
                 onClick={() => navigateToTab('trade')}
                 title="Virtual Paper Trading with Dummy Money & Target Exits"
               >
-                <Wallet size={14} />
-                <span>Paper Trading</span>
-                <span className="badge-demo-mode" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
+                <Wallet size={13} />
+                <span><span className="hide-on-compact">Paper </span>Trading</span>
+                <span className="badge-demo-mode hide-on-compact" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
               </button>
               <button
                 className={`page-nav-btn nav-login ${activeTab === 'account' ? 'active' : ''}`}
                 onClick={() => navigateToTab('account')}
                 title="Account Dashboard & Placed Orders"
               >
-                <UserIcon size={14} />
+                <UserIcon size={13} />
                 <span>Account</span>
               </button>
             </div>
@@ -869,7 +874,7 @@ export const App: React.FC = () => {
 
           {/* View Mode Switcher (Card vs Table) */}
           {activeTab === 'market' && (
-            <div className="view-mode-toggle">
+            <div className="view-mode-toggle hide-on-compact">
               <button
                 className={`mode-btn ${viewMode === 'card' ? 'active' : ''}`}
                 onClick={() => setViewMode('card')}
@@ -894,7 +899,7 @@ export const App: React.FC = () => {
             <div className="key-status-indicator hide-on-mobile">
               <div className="key-active-badge">
                 <span className="key-dot-green"></span>
-                <span>Live Feed Active</span>
+                <span><span className="hide-on-compact">Live Feed </span>Active</span>
               </div>
               <button className="btn btn-danger btn-sm" onClick={handleDisconnectUpstox} title="Disconnect WebSocket">
                 Disconnect
