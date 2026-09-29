@@ -106,7 +106,7 @@ export class UpstoxDirectStreamer {
   public async connect(rawToken: string, mode: string = 'full'): Promise<{ status: 'success' | 'error'; message: string }> {
     const token = UpstoxDirectStreamer.sanitizeToken(rawToken);
     if (!token) {
-      this.connectionError = 'Access Token is empty. Please configure your Upstox Access Token.';
+      this.connectionError = 'Access Token is empty. Please configure your Access Token.';
       this.notifyStatus();
       return { status: 'error', message: this.connectionError };
     }
@@ -114,7 +114,7 @@ export class UpstoxDirectStreamer {
     if (!token.startsWith('eyJ') && token.length < 100) {
       this.connectionError =
         "The entered key looks like an API Key/Secret, NOT an OAuth Access Token. " +
-        "Upstox requires a daily OAuth token (starting with 'eyJ...').";
+        "Market stream requires a daily OAuth token (starting with 'eyJ...').";
       this.notifyStatus();
       return { status: 'error', message: this.connectionError };
     }
@@ -125,7 +125,7 @@ export class UpstoxDirectStreamer {
     this.notifyStatus();
 
     try {
-      // Step 1: Authorize feed endpoint directly with Upstox API
+      // Step 1: Authorize feed endpoint directly with live API
       const authUrl = 'https://api.upstox.com/v3/feed/market-data-feed/authorize';
       let res = await fetch(authUrl, {
         method: 'GET',
@@ -160,14 +160,14 @@ export class UpstoxDirectStreamer {
         } catch {
           // ignore parse error
         }
-        this.connectionError = `Upstox 401 Unauthorized: ${detail}. Please verify your access token in Developer Portal.`;
+        this.connectionError = `401 Unauthorized: ${detail}. Please verify your access token in Developer Portal.`;
         this.notifyStatus();
         return { status: 'error', message: this.connectionError };
       }
 
       if (!res.ok) {
         const txt = await res.text();
-        this.connectionError = `Upstox API Error (${res.status}): ${txt}`;
+        this.connectionError = `API Error (${res.status}): ${txt}`;
         this.notifyStatus();
         return { status: 'error', message: this.connectionError };
       }
@@ -175,7 +175,7 @@ export class UpstoxDirectStreamer {
       const resData = await res.json();
       const redirectUri = resData?.data?.authorizedRedirectUri;
       if (!redirectUri) {
-        this.connectionError = 'Upstox response did not contain authorizedRedirectUri.';
+        this.connectionError = 'Server response did not contain authorizedRedirectUri.';
         this.notifyStatus();
         return { status: 'error', message: this.connectionError };
       }
@@ -233,8 +233,8 @@ export class UpstoxDirectStreamer {
       };
 
       ws.onerror = (err) => {
-        console.error('Direct Upstox WebSocket error:', err);
-        this.connectionError = 'WebSocket connection error with Upstox server.';
+        console.error('Direct WebSocket error:', err);
+        this.connectionError = 'WebSocket connection error with live feed server.';
         this.notifyStatus();
       };
 
@@ -243,9 +243,9 @@ export class UpstoxDirectStreamer {
         this.notifyStatus();
       };
 
-      return { status: 'success', message: 'Connected to Upstox WebSocket Feed!' };
+      return { status: 'success', message: 'Connected to Live WebSocket Feed!' };
     } catch (err: any) {
-      this.connectionError = err?.message || 'Network error connecting to Upstox.';
+      this.connectionError = err?.message || 'Network error connecting to live feed.';
       this.isConnected = false;
       this.notifyStatus();
       return { status: 'error', message: this.connectionError };

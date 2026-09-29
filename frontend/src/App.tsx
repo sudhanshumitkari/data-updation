@@ -389,7 +389,7 @@ export const App: React.FC = () => {
   const handleConnectUpstox = useCallback(async (tokenToUse?: string) => {
     const token = (tokenToUse !== undefined ? tokenToUse : tokenInput).trim();
     if (!token) {
-      setTokenFeedback({ type: 'error', text: 'Please configure a valid Upstox Access Token.' });
+      setTokenFeedback({ type: 'error', text: 'Please configure a valid Access Token.' });
       return;
     }
 
@@ -402,7 +402,7 @@ export const App: React.FC = () => {
       if (streamMode === 'direct') {
         const res = await directStreamer.connect(token, 'full');
         if (res.status === 'success') {
-          setTokenFeedback({ type: 'success', text: 'Connected to Upstox Live WebSocket Feed!' });
+          setTokenFeedback({ type: 'success', text: 'Connected to Live WebSocket Feed!' });
           setStatus(directStreamer.getStatus());
         } else {
           setTokenFeedback({ type: 'error', text: res.message });
@@ -416,7 +416,7 @@ export const App: React.FC = () => {
         });
         const data = await res.json();
         if (res.ok && data.status !== 'error') {
-          setTokenFeedback({ type: 'success', text: 'Connected to Upstox via C++ Engine Backend!' });
+          setTokenFeedback({ type: 'success', text: 'Connected to Live Feed via C++ Engine Backend!' });
           const sRes = await fetch(`${endpoints.apiBase}/api/status`);
           setStatus(await sRes.json());
         } else {
@@ -435,13 +435,13 @@ export const App: React.FC = () => {
     if (streamMode === 'direct') {
       directStreamer.disconnect();
       setStatus(directStreamer.getStatus());
-      setTokenFeedback({ type: 'success', text: 'Disconnected from Upstox.' });
+      setTokenFeedback({ type: 'success', text: 'Disconnected from Live Feed.' });
     } else {
       try {
         await fetch(`${endpoints.apiBase}/api/disconnect`, { method: 'POST' });
         const res = await fetch(`${endpoints.apiBase}/api/status`);
         setStatus(await res.json());
-        setTokenFeedback({ type: 'success', text: 'Disconnected from Upstox backend.' });
+        setTokenFeedback({ type: 'success', text: 'Disconnected from backend.' });
       } catch (err) {
         console.error('Error disconnecting:', err);
       }
@@ -794,7 +794,7 @@ export const App: React.FC = () => {
                 <span>STOCKPULSE</span>
                 <span className="tv-pro-badge">PRO</span>
               </div>
-              <div className="brand-subtitle hide-on-compact">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
+              <div className="brand-subtitle">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
             </div>
           </div>
 
@@ -802,7 +802,7 @@ export const App: React.FC = () => {
           <div className="status-badges hide-on-tiny">
             <div className={`status-pill ${status.is_connected ? 'pill-connected' : 'pill-disconnected'}`}>
               <span className="pulsing-dot"></span>
-              <span className="hide-on-compact">{status.is_connected ? 'UPSTOX LIVE' : 'OFFLINE'}</span>
+              <span className="hide-on-compact">{status.is_connected ? 'NSE LIVE' : 'OFFLINE'}</span>
               <span className="show-on-compact-inline">{status.is_connected ? 'LIVE' : 'OFF'}</span>
             </div>
 
@@ -835,13 +835,13 @@ export const App: React.FC = () => {
         <div className="header-actions">
           {/* Main Navigation: Watchlist vs Order Flow Signals */}
           {currentUser && (
-            <div className="page-nav-toggle hide-on-mobile">
+            <div className="page-nav-toggle hide-on-tiny">
               <button
                 className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
                 onClick={() => navigateToTab('market')}
                 title="All 831 Instruments Watchlist"
               >
-                <BarChart3 size={13} />
+                <BarChart3 size={14} />
                 <span>Watchlist</span>
               </button>
               <button
@@ -849,24 +849,24 @@ export const App: React.FC = () => {
                 onClick={() => navigateToTab('signals')}
                 title="Classified Upside vs Downside Market Depth Signals"
               >
-                <TrendingUp size={13} />
-                <span><span className="hide-on-compact">Order Flow </span>Signals</span>
+                <TrendingUp size={14} />
+                <span>Order Flow Signals</span>
               </button>
               <button
                 className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
                 onClick={() => navigateToTab('trade')}
                 title="Virtual Paper Trading with Dummy Money & Target Exits"
               >
-                <Wallet size={13} />
-                <span><span className="hide-on-compact">Paper </span>Trading</span>
-                <span className="badge-demo-mode hide-on-compact" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
+                <Wallet size={14} />
+                <span>Paper Trading</span>
+                <span className="badge-demo-mode" style={{ fontSize: '9px', padding: '1px 5px' }}>₹10L Demo</span>
               </button>
               <button
                 className={`page-nav-btn nav-login ${activeTab === 'account' ? 'active' : ''}`}
                 onClick={() => navigateToTab('account')}
                 title="Account Dashboard & Placed Orders"
               >
-                <UserIcon size={13} />
+                <UserIcon size={14} />
                 <span>Account</span>
               </button>
             </div>
@@ -874,7 +874,7 @@ export const App: React.FC = () => {
 
           {/* View Mode Switcher (Card vs Table) */}
           {activeTab === 'market' && (
-            <div className="view-mode-toggle hide-on-compact">
+            <div className="view-mode-toggle">
               <button
                 className={`mode-btn ${viewMode === 'card' ? 'active' : ''}`}
                 onClick={() => setViewMode('card')}
@@ -899,7 +899,7 @@ export const App: React.FC = () => {
             <div className="key-status-indicator hide-on-mobile">
               <div className="key-active-badge">
                 <span className="key-dot-green"></span>
-                <span><span className="hide-on-compact">Live Feed </span>Active</span>
+                <span>Live Feed Active</span>
               </div>
               <button className="btn btn-danger btn-sm" onClick={handleDisconnectUpstox} title="Disconnect WebSocket">
                 Disconnect
@@ -1041,7 +1041,7 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            <div className="drawer-label">Upstox Access Key</div>
+            <div className="drawer-label">Market Access Key</div>
             <div className="token-input-wrapper">
               <Key size={14} className="text-muted input-icon" />
               <input
@@ -1074,7 +1074,7 @@ export const App: React.FC = () => {
                     setMobileMenuOpen(false);
                   }}
                 >
-                  Disconnect Upstox
+                  Disconnect Feed
                 </button>
               ) : (
                 <button
@@ -1107,7 +1107,7 @@ export const App: React.FC = () => {
                 <span>
                   {hasSavedToken
                     ? '⚡ Zero-Click Auto-Connect: Attempting background connection with saved token...'
-                    : 'Upstox Disconnected: Enter your access key in settings to stream live ticks.'}
+                    : 'Live Feed Disconnected: Enter your access key to stream live ticks.'}
                 </span>
               </div>
               {tokenFeedback && (
@@ -1134,7 +1134,7 @@ export const App: React.FC = () => {
           <section className="kpi-strip">
         <div className="kpi-card">
           <div className="kpi-label">Market Feed</div>
-          <div className="kpi-value text-cyan">{streamMode === 'direct' ? 'Direct Upstox' : 'C++ Engine'}</div>
+          <div className="kpi-value text-cyan">{streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
           <div className="kpi-sub">{status.total_ticks.toLocaleString()} Live Ticks</div>
         </div>
 
@@ -1717,7 +1717,7 @@ export const App: React.FC = () => {
           )}
         </div>
         <div className="flex-center gap-2 text-xs text-muted">
-          <span>{streamMode === 'direct' ? 'Direct Upstox WebSocket (Vercel Native)' : 'C++ Backend Engine'}</span>
+          <span>{streamMode === 'direct' ? 'Direct WebSocket Feed (Vercel Native)' : 'C++ Backend Engine'}</span>
           <span>&bull; {isMobile ? 'Mobile' : 'Desktop'}</span>
         </div>
       </footer>
