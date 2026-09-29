@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
-  Key,
   ChevronUp,
   ChevronDown,
   Zap,
@@ -14,13 +13,9 @@ import {
   Table as TableIcon,
   Menu,
   X,
-  Sparkles,
-  Eye,
-  EyeOff,
   TrendingUp,
   Wallet,
   User as UserIcon,
-  Activity,
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -131,15 +126,13 @@ export const App: React.FC = () => {
   const [orderToast, setOrderToast] = useState<{ id: string; title: string; subtitle: string } | null>(null);
   const [tradePrefillKey, setTradePrefillKey] = useState<string | null>(null);
 
-  // Secret / Masked token visibility
-  const [showToken, setShowToken] = useState<boolean>(false);
-
   // Market Depth Order Book Modal selection
   const [selectedDepthKey, setSelectedDepthKey] = useState<string | null>(null);
   const [depthLevelsCount, setDepthLevelsCount] = useState<number>(15);
 
   const ENV_TOKEN = ((import.meta as any).env?.VITE_UPSTOX_ACCESS_TOKEN || '').trim();
   const getInitialToken = () => localStorage.getItem('upstox_token') || ENV_TOKEN;
+  const tokenInput = getInitialToken();
 
   // Market data state - initialized with all 831 instruments
   const [snapshots, setSnapshots] = useState<Map<string, MarketSnapshot>>(buildInitialSnapshots);
@@ -156,8 +149,6 @@ export const App: React.FC = () => {
   const [category, setCategory] = useState<FilterCategory>('ALL');
   const [sortField, setSortField] = useState<SortField>('symbol');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-  const [tokenInput, setTokenInput] = useState<string>(getInitialToken);
-  const [isSubmittingToken, setIsSubmittingToken] = useState<boolean>(false);
   const [tokenFeedback, setTokenFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [expandedCardKey, setExpandedCardKey] = useState<string | null>(null);
 
@@ -326,13 +317,6 @@ export const App: React.FC = () => {
     window.history.pushState({}, '', `/${tab}`);
   };
 
-  const handleLogout = async () => {
-    await authService.logout();
-    setCurrentUser(null);
-    setAuthView('login');
-    window.history.pushState({}, '', '/login');
-  };
-
   // Synchronize orders when currentUser changes
   useEffect(() => {
     if (!currentUser?.email) {
@@ -385,15 +369,14 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [endpoints.apiBase, currentUser?.email]);
 
-  // Connect to live Upstox with token
+  // Connect to live market stream with token
   const handleConnectUpstox = useCallback(async (tokenToUse?: string) => {
     const token = (tokenToUse !== undefined ? tokenToUse : tokenInput).trim();
     if (!token) {
-      setTokenFeedback({ type: 'error', text: 'Please configure a valid Access Token.' });
+      setTokenFeedback({ type: 'error', text: 'Access Token not configured.' });
       return;
     }
 
-    setIsSubmittingToken(true);
     setTokenFeedback(null);
 
     try {
@@ -425,13 +408,11 @@ export const App: React.FC = () => {
       }
     } catch (err: any) {
       setTokenFeedback({ type: 'error', text: err.message || 'Unable to establish connection.' });
-    } finally {
-      setIsSubmittingToken(false);
     }
   }, [tokenInput, streamMode, endpoints.apiBase]);
 
-  // Disconnect Upstox
-  const handleDisconnectUpstox = async () => {
+  // Disconnect feed
+  const handleDisconnectUpstox = useCallback(async () => {
     if (streamMode === 'direct') {
       directStreamer.disconnect();
       setStatus(directStreamer.getStatus());
@@ -446,6 +427,14 @@ export const App: React.FC = () => {
         console.error('Error disconnecting:', err);
       }
     }
+  }, [streamMode, endpoints.apiBase]);
+
+  const handleLogout = async () => {
+    handleDisconnectUpstox();
+    await authService.logout();
+    setCurrentUser(null);
+    setAuthView('login');
+    window.history.pushState({}, '', '/login');
   };
 
   // Direct Upstox Streamer Listener Setup & Auto-Connect
@@ -784,22 +773,8 @@ export const App: React.FC = () => {
       {/* Top Header */}
       <header className="terminal-header">
         <div className="header-left">
-          <div className="brand-logo">
-            <div className="tv-header-icon-box" style={{ position: 'relative' }}>
-              <BarChart3 className="text-blue" size={18} />
-              <Activity className="text-green" size={11} style={{ position: 'absolute', bottom: -1, right: -1 }} />
-            </div>
-            <div>
-              <div className="brand-title">
-                <span>STOCKPULSE</span>
-                <span className="tv-pro-badge">PRO</span>
-              </div>
-              <div className="brand-subtitle">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
-            </div>
-          </div>
-
           {/* Connection Status Badges */}
-          <div className="status-badges hide-on-tiny">
+          <div className="status-badges">
             <div className={`status-pill ${status.is_connected ? 'pill-connected' : 'pill-disconnected'}`}>
               <span className="pulsing-dot"></span>
               {status.is_connected ? 'LIVE' : 'AWAITING CONNECTION'}
@@ -885,52 +860,6 @@ export const App: React.FC = () => {
               >
                 <TableIcon size={15} />
                 <span className="btn-label">Table</span>
-              </button>
-            </div>
-          )}
-
-          {/* Desktop Token Connector - Masked without showing raw key on UI */}
-          {status.is_connected ? (
-            <div className="key-status-indicator hide-on-mobile">
-              <div className="key-active-badge">
-                <span className="key-dot-green"></span>
-                <span>Live Feed Active</span>
-              </div>
-              <button className="btn btn-danger btn-sm" onClick={handleDisconnectUpstox} title="Disconnect WebSocket">
-                Disconnect
-              </button>
-            </div>
-          ) : (
-            <div className="token-connector hide-on-mobile">
-              <div className="token-input-wrapper">
-                <Key size={13} className="text-muted input-icon" />
-                <input
-                  type={showToken ? 'text' : 'password'}
-                  placeholder="Access Token (Masked)"
-                  value={tokenInput}
-                  onChange={(e) => {
-                    setTokenInput(e.target.value);
-                    setTokenFeedback(null);
-                  }}
-                  className="header-token-input masked-input"
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  className="toggle-visibility-btn"
-                  onClick={() => setShowToken(!showToken)}
-                  title={showToken ? 'Hide Token' : 'Show Token'}
-                >
-                  {showToken ? <EyeOff size={13} /> : <Eye size={13} />}
-                </button>
-              </div>
-
-              <button
-                className="btn btn-primary"
-                disabled={isSubmittingToken || !tokenInput.trim()}
-                onClick={() => handleConnectUpstox()}
-              >
-                {isSubmittingToken ? 'Connecting...' : hasSavedToken ? 'Reconnect' : 'Connect Live'}
               </button>
             </div>
           )}
@@ -1035,60 +964,6 @@ export const App: React.FC = () => {
                 </button>
               </div>
             )}
-
-            <div className="drawer-label">Market Access Key</div>
-            <div className="token-input-wrapper">
-              <Key size={14} className="text-muted input-icon" />
-              <input
-                type={showToken ? 'text' : 'password'}
-                placeholder="Access Token (Masked)"
-                value={tokenInput}
-                onChange={(e) => {
-                  setTokenInput(e.target.value);
-                  setTokenFeedback(null);
-                }}
-                className="header-token-input full-width masked-input"
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                className="toggle-visibility-btn"
-                onClick={() => setShowToken(!showToken)}
-                title={showToken ? 'Hide Token' : 'Show Token'}
-              >
-                {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-            </div>
-
-            <div className="drawer-buttons">
-              {status.is_connected ? (
-                <button
-                  className="btn btn-danger full-width"
-                  onClick={() => {
-                    handleDisconnectUpstox();
-                    setMobileMenuOpen(false);
-                  }}
-                >
-                  Disconnect Feed
-                </button>
-              ) : (
-                <button
-                  className="btn btn-primary full-width"
-                  disabled={isSubmittingToken || !tokenInput.trim()}
-                  onClick={() => {
-                    handleConnectUpstox();
-                    setMobileMenuOpen(false);
-                  }}
-                >
-                  {isSubmittingToken ? 'Connecting...' : 'Connect Live Feed'}
-                </button>
-              )}
-            </div>
-
-            <div className="auto-connect-hint">
-              <Sparkles size={13} className="text-cyan" />
-              <span>Token is saved locally. Auto-connects on page load!</span>
-            </div>
           </div>
         </div>
       )}
@@ -1101,8 +976,8 @@ export const App: React.FC = () => {
                 <AlertCircle size={15} className="text-yellow shrink-0" />
                 <span>
                   {hasSavedToken
-                    ? '⚡ Zero-Click Auto-Connect: Attempting background connection with saved token...'
-                    : 'Live Feed Disconnected: Enter your access key to stream live ticks.'}
+                    ? '⚡ Auto-Connecting: Attempting background connection to live market feed...'
+                    : 'Feed Connecting: Establishing live market data stream in background...'}
                 </span>
               </div>
               {tokenFeedback && (
@@ -1569,6 +1444,7 @@ export const App: React.FC = () => {
           display: activeTab === 'signals' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: 1,
+          width: '100%',
           minHeight: 0,
           overflow: 'hidden',
         }}
@@ -1594,6 +1470,7 @@ export const App: React.FC = () => {
           display: activeTab === 'trade' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: 1,
+          width: '100%',
           minHeight: 0,
           overflow: 'hidden',
         }}
@@ -1620,6 +1497,7 @@ export const App: React.FC = () => {
           display: activeTab === 'account' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: 1,
+          width: '100%',
           minHeight: 0,
           overflow: 'hidden',
         }}

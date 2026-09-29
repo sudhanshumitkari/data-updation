@@ -54,28 +54,18 @@ body {
   flex-shrink: 0;
   gap: 12px;
   z-index: 20;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.terminal-header::-webkit-scrollbar {
-  display: none;
 }
 
 .header-left {
   display: flex;
   align-items: center;
   gap: 14px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
 }
 
 .brand-logo {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
 }
 
 .brand-title {
@@ -96,8 +86,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .status-pill {
@@ -110,7 +99,6 @@ body {
   font-weight: 600;
   letter-spacing: 0.3px;
   white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .pill-connected {
@@ -152,15 +140,12 @@ body {
   color: var(--text-main);
   font-family: var(--font-mono);
   white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
 }
 
 /* View Mode Switcher */
@@ -1456,14 +1441,11 @@ body {
 
 .page-nav-toggle {
   display: inline-flex;
-  align-items: center;
   background: #101622;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 3px;
   gap: 3px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
 }
 
 .page-nav-btn {
@@ -4887,6 +4869,8 @@ body {
 .user-dropdown-menu {
   position: fixed !important;
   min-width: 240px;
+  max-width: min(320px, calc(100vw - 24px));
+  box-sizing: border-box;
   background: #1e222d;
   border: 1px solid #2a2e39;
   border-radius: 8px;

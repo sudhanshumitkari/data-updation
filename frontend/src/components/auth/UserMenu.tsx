@@ -16,17 +16,33 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   orderCount = 0,
 }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({ top: 50, right: 12 });
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left?: number; right?: number }>({ top: 50, right: 12 });
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const updatePosition = useCallback(() => {
     if (buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
-      const rightDistance = Math.max(10, window.innerWidth - rect.right);
-      setMenuCoords({
-        top: Math.round(rect.bottom + 6),
-        right: Math.round(rightDistance),
-      });
+      const viewportWidth = window.innerWidth;
+      const topPos = Math.round(rect.bottom + 6);
+
+      // On mobile screens (<= 640px) or if the trigger button is on the left half of the screen:
+      // Anchor by 'left' and clamp between 12px and (viewportWidth - menuWidth) so it never clips on the left
+      if (viewportWidth <= 640 || rect.left < viewportWidth / 2) {
+        const safeLeft = Math.max(12, Math.min(rect.left, viewportWidth - 270));
+        setMenuCoords({
+          top: topPos,
+          left: Math.round(safeLeft),
+          right: undefined,
+        });
+      } else {
+        // Desktop / right half: anchor from the right edge
+        const rightDistance = Math.max(12, viewportWidth - rect.right);
+        setMenuCoords({
+          top: topPos,
+          left: undefined,
+          right: Math.round(rightDistance),
+        });
+      }
     }
   }, []);
 
@@ -102,7 +118,9 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             style={{
               position: 'fixed',
               top: `${menuCoords.top}px`,
-              right: `${menuCoords.right}px`,
+              ...(menuCoords.left !== undefined
+                ? { left: `${menuCoords.left}px`, right: 'auto' }
+                : { right: `${menuCoords.right}px`, left: 'auto' }),
               zIndex: 100000,
             }}
             onClick={(e) => e.stopPropagation()}

@@ -125,7 +125,7 @@ export class UpstoxDirectStreamer {
     this.notifyStatus();
 
     try {
-      // Step 1: Authorize feed endpoint directly with Upstox API
+      // Step 1: Authorize feed endpoint directly with live API
       const authUrl = 'https://api.upstox.com/v3/feed/market-data-feed/authorize';
       let res = await fetch(authUrl, {
         method: 'GET',
