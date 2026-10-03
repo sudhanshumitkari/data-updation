@@ -1,1 +1,44 @@
-{}
+{
+  "workforfinance2@gmail.com": {
+    "user_email": "workforfinance2@gmail.com",
+    "initial_balance": 1000000,
+    "cash_balance": 833532.22,
+    "realized_pnl": 11132.219999999965,
+    "positions": [
+      {
+        "id": "ord-1791037084370-kajz7",
+        "instrument_key": "NSE_EQ|INE351F01018",
+        "symbol": "JPPOWER",
+        "side": "BUY",
+        "quantity": 12000,
+        "entry_price": 14.8,
+        "target_price": 15,
+        "opened_at": 1791037084370,
+        "invested_amount": 177600,
+        "user_email": "workforfinance2@gmail.com",
+        "user_name": "WorkforFInance",
+        "user_picture": "https://lh3.googleusercontent.com/a/ACg8ocKicTGSzhKbDBUiu8EtmsHLr8051onwY31IiPD_bS2qk3T9pAk=s96-c"
+      }
+    ],
+    "pending_orders": [],
+    "closed_trades": [
+      {
+        "id": "trade-1791027637149-yqaze",
+        "instrument_key": "NSE_EQ|INE337M01021",
+        "symbol": "INDOTHAI",
+        "side": "BUY",
+        "quantity": 6666,
+        "entry_price": 33.52,
+        "exit_price": 35.19,
+        "target_price": 35.77,
+        "stop_loss": 32.02,
+        "pnl": 11132.219999999965,
+        "pnl_pct": 4.9821002386634685,
+        "exit_reason": "MANUAL_EXIT",
+        "opened_at": 1790752103290,
+        "closed_at": 1791027637150,
+        "user_email": "workforfinance2@gmail.com"
+      }
+    ]
+  }
+}

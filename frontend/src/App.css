@@ -4869,8 +4869,6 @@ body {
 .user-dropdown-menu {
   position: fixed !important;
   min-width: 240px;
-  max-width: min(320px, calc(100vw - 24px));
-  box-sizing: border-box;
   background: #1e222d;
   border: 1px solid #2a2e39;
   border-radius: 8px;

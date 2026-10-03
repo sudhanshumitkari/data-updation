@@ -20,6 +20,7 @@ load_dotenv()
 from instruments_parser import parse_instruments
 from cpp_bridge import engine
 from upstox_streamer import streamer
+from quant.system import quant_system
 
 logger = logging.getLogger("server")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -35,6 +36,23 @@ def on_streamer_ticks(snapshots: List[dict]):
     """Thread-safe callback from streamer pushing updates into buffer."""
     for snap in snapshots:
         pending_updates[snap["instrument_key"]] = snap
+    # Also forward to quant system for depth and signal processing
+    quant_system.on_tick_batch(snapshots)
+
+async def broadcast_quant_update(payload: dict):
+    if not connected_clients:
+        return
+    text = json.dumps(payload)
+    dead = set()
+    for ws in connected_clients:
+        try:
+            await ws.send_text(text)
+        except Exception:
+            dead.add(ws)
+    for ws in dead:
+        connected_clients.discard(ws)
+
+quant_system.add_broadcast_listener(broadcast_quant_update)
 
 async def broadcast_worker():
     """Background task that broadcasts batched ticks to WebSockets every 80ms."""
@@ -76,6 +94,9 @@ async def lifespan(app: FastAPI):
     # Register streamer listener
     streamer.add_listener(on_streamer_ticks)
 
+    # Start quant system background analysis
+    await quant_system.start()
+
     # Check .env for UPSTOX_ACCESS_TOKEN
     env_token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
     if env_token:
@@ -91,6 +112,7 @@ async def lifespan(app: FastAPI):
 
     # Teardown
     worker_task.cancel()
+    await quant_system.stop()
     streamer.disconnect_upstox()
 
 app = FastAPI(title="Upstox Continuous Market Feed", lifespan=lifespan)
@@ -211,6 +233,110 @@ def sync_user_account_endpoint(req: Dict[str, Any]):
     orders_manager.save_account(email, account)
     return {"status": "success"}
 
+# --- Quant System Endpoints ---
+
+@app.get("/api/quant/scanner")
+def get_quant_scanner():
+    return quant_system.get_scanner_results()
+
+@app.get("/api/quant/signals")
+def get_quant_signals(status: Optional[str] = None):
+    return quant_system.get_signals(status=status)
+
+@app.get("/api/quant/positions")
+def get_quant_positions():
+    return {
+        "positions": quant_system.get_positions(),
+        "summary": quant_system.risk_manager.get_summary(),
+    }
+
+@app.get("/api/quant/detail")
+def get_quant_symbol_detail(instrument_key: str):
+    return quant_system.get_symbol_detail(instrument_key)
+
+class ModeRequest(BaseModel):
+    mode: str
+    confirm_live: bool = False
+
+@app.post("/api/quant/mode")
+def set_quant_mode(req: ModeRequest):
+    try:
+        return quant_system.set_mode(req.mode, req.confirm_live)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/api/quant/kill_switch")
+def trigger_quant_kill_switch():
+    return quant_system.trigger_kill_switch()
+
+@app.post("/api/quant/reset_kill_switch")
+def reset_quant_kill_switch():
+    return quant_system.reset_kill_switch()
+
+@app.get("/api/quant/performance")
+def get_quant_performance():
+    return quant_system.get_performance_report()
+
+class BacktestRequest(BaseModel):
+    instrument_key: Optional[str] = None
+    scenario: str = "BULL_BREAKOUT"
+    ticks_count: int = 60
+
+@app.post("/api/quant/backtest")
+def run_quant_backtest(req: BacktestRequest):
+    return quant_system.run_backtest(
+        instrument_key=req.instrument_key,
+        scenario=req.scenario,
+        ticks_count=req.ticks_count
+    )
+
+@app.get("/api/quant/config")
+def get_quant_config():
+    return quant_system.config.config
+
+@app.post("/api/quant/config")
+def update_quant_config(cfg: Dict[str, Any]):
+    return quant_system.config.update(cfg)
+
+@app.post("/api/quant/simulate_feed")
+def simulate_quant_feed():
+    """Generates synthetic depth updates for top stocks (useful for testing & offline demonstration)."""
+    top_symbols = [
+        ("NSE_EQ|INE002A01018", "RELIANCE", 2520.0, 180000, 0.40),
+        ("NSE_EQ|INE009A01021", "INFY", 1540.0, 120000, 0.35),
+        ("NSE_EQ|INE467B01029", "TCS", 3550.0, 95000, 0.28),
+        ("NSE_EQ|INE040A01034", "HDFCBANK", 1680.0, 210000, -0.32),
+        ("NSE_EQ|INE090A01021", "ICICIBANK", 1120.0, 160000, 0.25),
+        ("NSE_EQ|INE238A01034", "AXISBANK", 1080.0, 130000, -0.29),
+        ("NSE_EQ|INE062A01020", "SBIN", 780.0, 250000, 0.38),
+        ("NSE_EQ|INE752E01010", "POWERGRID", 310.0, 140000, 0.22),
+    ]
+    snaps = []
+    now = time.time()
+    for key, sym, base_p, base_v, skew in top_symbols:
+        ltp = round(base_p + (now % 10 - 5) * 0.1, 2)
+        bids = [
+            {"price": round(ltp - 0.05 * (i + 1), 2), "quantity": int(500 * (1 + skew) - i * 20), "orders": 2}
+            for i in range(10)
+        ]
+        asks = [
+            {"price": round(ltp + 0.05 * (i + 1), 2), "quantity": int(500 * (1 - skew) + i * 20), "orders": 2}
+            for i in range(10)
+        ]
+        snaps.append({
+            "instrument_key": key,
+            "symbol": sym,
+            "ltp": ltp,
+            "volume": base_v + int(now % 100 * 50),
+            "bid_price": bids[0]["price"],
+            "ask_price": asks[0]["price"],
+            "bid_qty": bids[0]["quantity"],
+            "ask_qty": asks[0]["quantity"],
+            "bids": bids,
+            "asks": asks,
+        })
+    quant_system.on_tick_batch(snaps)
+    return {"status": "success", "simulated_count": len(snaps)}
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -228,6 +354,17 @@ async def websocket_endpoint(websocket: WebSocket):
             "timestamp": int(time.time() * 1000)
         })
         await websocket.send_text(init_payload)
+
+        # Immediately send initial quant system state
+        quant_init_payload = json.dumps({
+            "type": "quant_update",
+            "timestamp": int(time.time() * 1000),
+            "scanner": quant_system.get_scanner_results(),
+            "signals": quant_system.get_signals(status="ACTIVE"),
+            "positions": quant_system.get_positions(),
+            "risk_summary": quant_system.risk_manager.get_summary(),
+        })
+        await websocket.send_text(quant_init_payload)
 
         # Keep receiving client pings or commands
         while True:

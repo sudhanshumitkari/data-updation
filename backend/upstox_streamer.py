@@ -345,6 +345,8 @@ class UpstoxMarketStreamer:
 
                 snap = engine.get_snapshot(key)
                 if snap:
+                    if quotes:
+                        snap["depth"] = quotes
                     updated_snapshots.append(snap)
 
             if updated_snapshots:

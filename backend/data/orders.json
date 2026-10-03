@@ -1,5 +1,38 @@
 [
   {
+    "id": "ord-1791037084370-kajz7",
+    "instrument_key": "NSE_EQ|INE351F01018",
+    "symbol": "JPPOWER",
+    "side": "BUY",
+    "order_type": "MARKET",
+    "quantity": 12000,
+    "entry_price": 14.8,
+    "target_price": 15,
+    "created_at": 1791037084370,
+    "status": "OPEN",
+    "user_email": "workforfinance2@gmail.com",
+    "user_name": "WorkforFInance",
+    "user_picture": "https://lh3.googleusercontent.com/a/ACg8ocKicTGSzhKbDBUiu8EtmsHLr8051onwY31IiPD_bS2qk3T9pAk=s96-c"
+  },
+  {
+    "id": "ord-1790752103290-x1nq2",
+    "instrument_key": "NSE_EQ|INE337M01021",
+    "symbol": "INDOTHAI",
+    "side": "BUY",
+    "order_type": "MARKET",
+    "quantity": 6666,
+    "entry_price": 33.52,
+    "target_price": 35.77,
+    "stop_loss": 32.02,
+    "created_at": 1790752103290,
+    "status": "CLOSED",
+    "user_email": "workforfinance2@gmail.com",
+    "exit_price": 35.19,
+    "exit_reason": "MANUAL_EXIT",
+    "closed_at": 1791027637199,
+    "pnl": 11132.22
+  },
+  {
     "id": "ord-1790429910326",
     "instrument_key": "",
     "symbol": "RELIANCE",
