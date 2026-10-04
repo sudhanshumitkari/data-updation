@@ -116,12 +116,66 @@ class OrdersManager:
             accounts = self._read_accounts()
             return accounts.get(email.strip().lower())
 
-    def save_account(self, email: str, account_data: Dict[str, Any]):
-        if not email:
-            return
+    def check_auto_exits(self, ltp_map: Dict[str, float]) -> List[Dict[str, Any]]:
+        """Evaluates all open paper orders against incoming market prices for target and stop-loss hits."""
+        closed_trades = []
         with self._lock:
+            orders = self._read_orders()
+            updated = False
             accounts = self._read_accounts()
-            accounts[email.strip().lower()] = account_data
-            self._write_accounts(accounts)
+            accounts_updated = False
+
+            for o in orders:
+                if o.get("status") != "OPEN":
+                    continue
+                sym = o.get("symbol")
+                inst_key = o.get("instrument_key")
+                ltp = ltp_map.get(inst_key) or ltp_map.get(sym)
+                if not ltp or ltp <= 0:
+                    continue
+
+                side = o.get("side", "BUY")
+                target = float(o.get("target_price") or 0)
+                stop = float(o.get("stop_loss") or 0)
+                exit_reason = None
+
+                if side == "BUY":
+                    if target > 0 and ltp >= target:
+                        exit_reason = "TARGET_HIT"
+                    elif stop > 0 and ltp <= stop:
+                        exit_reason = "STOP_LOSS_HIT"
+                elif side == "SELL":
+                    if target > 0 and ltp <= target:
+                        exit_reason = "TARGET_HIT"
+                    elif stop > 0 and ltp >= stop:
+                        exit_reason = "STOP_LOSS_HIT"
+
+                if exit_reason:
+                    o["status"] = "CLOSED"
+                    o["exit_price"] = ltp
+                    o["exit_reason"] = exit_reason
+                    o["closed_at"] = int(time.time() * 1000)
+                    entry = float(o.get("entry_price", 0))
+                    qty = float(o.get("quantity", 0))
+                    pnl = (ltp - entry) * qty if side == "BUY" else (entry - ltp) * qty
+                    o["pnl"] = round(pnl, 2)
+                    closed_trades.append(o)
+                    updated = True
+
+                    # Also update user's paper trading account if registered
+                    user_email = o.get("user_email", "").strip().lower()
+                    if user_email and user_email in accounts:
+                        acct = accounts[user_email]
+                        acct["positions"] = [p for p in acct.get("positions", []) if p.get("id") != o.get("id")]
+                        acct["closed_trades"] = [o] + acct.get("closed_trades", [])
+                        acct["balance"] = round(acct.get("balance", 0) + pnl, 2)
+                        accounts_updated = True
+
+            if updated:
+                self._write_orders(orders)
+            if accounts_updated:
+                self._write_accounts(accounts)
+
+        return closed_trades
 
 orders_manager = OrdersManager()
