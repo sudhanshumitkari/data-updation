@@ -1,8 +1,5 @@
 import os
-import sys
 import ctypes
-import platform
-import logging
 from ctypes import (
     Structure,
     c_char,
@@ -16,7 +13,13 @@ from ctypes import (
 )
 from typing import List, Dict, Optional, Any
 
-logger = logging.getLogger("cpp_bridge")
+# Locate market_engine.dll
+DLL_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "cpp_engine", "market_engine.dll")
+)
+
+if not os.path.exists(DLL_PATH):
+    raise FileNotFoundError(f"market_engine.dll not found at: {DLL_PATH}")
 
 # Structure packing = 1 matching #pragma pack(push, 1) in engine.h
 class MarketSnapshot(Structure):
@@ -84,7 +87,7 @@ class RawTick(Structure):
     ]
 
 class CppMarketEngine:
-    def __init__(self, dll_path: str):
+    def __init__(self, dll_path: str = DLL_PATH):
         self._dll = ctypes.CDLL(dll_path)
 
         # Declare C API signatures
@@ -163,6 +166,7 @@ class CppMarketEngine:
 
         buffer_array = (MarketSnapshot * count)()
         actual_count = self._dll.engine_get_all_snapshots(buffer_array, count)
+
         return [buffer_array[i].to_dict() for i in range(actual_count)]
 
     def get_snapshot(self, instrument_key: str) -> Optional[Dict[str, Any]]:
@@ -175,139 +179,28 @@ class CppMarketEngine:
     def reset(self):
         self._dll.engine_reset()
 
-
-class PythonMarketEngine:
-    """High-performance in-memory pure Python engine used on Linux/Cloud hosts or when C++ DLL is absent."""
-    def __init__(self):
-        self.snapshots: Dict[str, Dict[str, Any]] = {}
-        logger.info("Using Pure Python High-Speed In-Memory Market Engine (Cross-Platform / Cloud Ready).")
-
-    def register_instrument(self, key: str, symbol: str, prev_close: float = 100.0):
-        if key not in self.snapshots:
-            self.snapshots[key] = {
-                "instrument_key": key,
-                "symbol": symbol,
-                "ltp": 0.0,
-                "prev_close": round(float(prev_close), 2),
-                "open": 0.0,
-                "high": 0.0,
-                "low": 0.0,
-                "close": 0.0,
-                "change": 0.0,
-                "change_pct": 0.0,
-                "volume": 0,
-                "bid_price": 0.0,
-                "ask_price": 0.0,
-                "bid_qty": 0,
-                "ask_qty": 0,
-                "last_trade_time": 0,
-                "update_count": 0,
-                "price_direction": 0,
-            }
-
-    def process_tick(
-        self,
-        instrument_key: str,
-        symbol: str = "",
-        ltp: float = 0.0,
-        prev_close: float = 0.0,
-        open_: float = 0.0,
-        high: float = 0.0,
-        low: float = 0.0,
-        close: float = 0.0,
-        volume: int = 0,
-        bid_price: float = 0.0,
-        ask_price: float = 0.0,
-        bid_qty: int = 0,
-        ask_qty: int = 0,
-        timestamp_ms: int = 0,
-    ):
-        snap = self.snapshots.get(instrument_key)
-        if not snap:
-            self.register_instrument(instrument_key, symbol, prev_close)
-            snap = self.snapshots[instrument_key]
-
-        prev_ltp = snap["ltp"]
-        if symbol:
-            snap["symbol"] = symbol
-        if ltp > 0:
-            snap["ltp"] = round(float(ltp), 2)
-            if prev_ltp > 0:
-                if ltp > prev_ltp:
-                    snap["price_direction"] = 1
-                elif ltp < prev_ltp:
-                    snap["price_direction"] = -1
-                else:
-                    snap["price_direction"] = 0
-
-        if prev_close > 0:
-            snap["prev_close"] = round(float(prev_close), 2)
-        if open_ > 0:
-            snap["open"] = round(float(open_), 2)
-        if high > 0:
-            snap["high"] = round(float(high), 2)
-        if low > 0:
-            snap["low"] = round(float(low), 2)
-        if close > 0:
-            snap["close"] = round(float(close), 2)
-        if volume > 0:
-            snap["volume"] = int(volume)
-        if bid_price > 0:
-            snap["bid_price"] = round(float(bid_price), 2)
-        if ask_price > 0:
-            snap["ask_price"] = round(float(ask_price), 2)
-        if bid_qty > 0:
-            snap["bid_qty"] = int(bid_qty)
-        if ask_qty > 0:
-            snap["ask_qty"] = int(ask_qty)
-        if timestamp_ms > 0:
-            snap["last_trade_time"] = int(timestamp_ms)
-
-        pc = snap["prev_close"]
-        curr_ltp = snap["ltp"]
-        if pc > 0 and curr_ltp > 0:
-            chg = round(curr_ltp - pc, 2)
-            snap["change"] = chg
-            snap["change_pct"] = round((chg / pc) * 100.0, 2)
-
-        snap["update_count"] += 1
-
-    def get_snapshot_count(self) -> int:
-        return len(self.snapshots)
-
-    def get_all_snapshots(self) -> List[Dict[str, Any]]:
-        return list(self.snapshots.values())
-
-    def get_snapshot(self, instrument_key: str) -> Optional[Dict[str, Any]]:
-        return self.snapshots.get(instrument_key)
-
-    def reset(self):
-        self.snapshots.clear()
-
-
-def create_market_engine():
-    """Dynamically loads C++ engine if available on Windows/Linux; falls back gracefully to pure Python engine."""
-    system = platform.system().lower()
-    base_dir = os.path.dirname(__file__)
-
-    candidates = []
-    if system == "windows":
-        candidates.append(os.path.abspath(os.path.join(base_dir, "..", "cpp_engine", "market_engine.dll")))
-    else:
-        candidates.append(os.path.abspath(os.path.join(base_dir, "..", "cpp_engine", "market_engine.so")))
-        candidates.append(os.path.abspath(os.path.join(base_dir, "..", "cpp_engine", "libmarket_engine.so")))
-
-    for path in candidates:
-        if os.path.exists(path):
-            try:
-                eng = CppMarketEngine(path)
-                logger.info(f"Loaded Native C++ Market Engine from: {path}")
-                return eng
-            except Exception as e:
-                logger.warning(f"Could not load native binary at {path} ({e}). Falling back to Python engine.")
-
-    return PythonMarketEngine()
-
-
 # Singleton engine instance
-engine = create_market_engine()
+engine = CppMarketEngine()
+
+if __name__ == "__main__":
+    print("Testing C++ Engine Bridge...")
+    engine.register_instrument("NSE_EQ|INE785M01021", "PCJEWELLER", 150.0)
+    print("Initial:", engine.get_snapshot("NSE_EQ|INE785M01021"))
+
+    # Send a tick
+    engine.process_tick(
+        instrument_key="NSE_EQ|INE785M01021",
+        symbol="PCJEWELLER",
+        ltp=157.5,
+        prev_close=150.0,
+        volume=1250000,
+        bid_price=157.45,
+        ask_price=157.55,
+    )
+    snap = engine.get_snapshot("NSE_EQ|INE785M01021")
+    print("After Tick:", snap)
+    assert snap["change"] == 7.5
+    assert snap["change_pct"] == 5.0
+    assert snap["price_direction"] == 1
+    print("[SUCCESS] C++ Market Engine Bridge verified perfectly!")
+

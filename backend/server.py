@@ -89,27 +89,6 @@ async def broadcast_worker():
         except Exception as e:
             logger.error(f"Error in broadcast loop: {e}")
 
-TOKEN_CACHE_FILE = os.path.join(os.path.dirname(__file__), "data", "upstox_token.json")
-
-def load_persisted_token() -> str:
-    try:
-        if os.path.exists(TOKEN_CACHE_FILE):
-            with open(TOKEN_CACHE_FILE, "r") as f:
-                data = json.load(f)
-                return data.get("access_token", "").strip()
-    except Exception as e:
-        logger.warning(f"Error reading persisted token: {e}")
-    return ""
-
-def save_persisted_token(token: str):
-    try:
-        os.makedirs(os.path.dirname(TOKEN_CACHE_FILE), exist_ok=True)
-        with open(TOKEN_CACHE_FILE, "w") as f:
-            json.dump({"access_token": token, "updated_at": int(time.time())}, f)
-        logger.info("Upstox access token persisted for background continuous fetching.")
-    except Exception as e:
-        logger.warning(f"Error saving persisted token: {e}")
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Register streamer listener
@@ -118,13 +97,13 @@ async def lifespan(app: FastAPI):
     # Start quant system background analysis
     await quant_system.start()
 
-    # Check for token: Priority: 1. Environment variable, 2. Persisted token file
-    token_to_use = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip() or load_persisted_token()
-    if token_to_use:
-        logger.info("Found active Upstox token. Connecting background stream to Upstox WebSocket...")
-        streamer.connect_upstox(token_to_use)
+    # Check .env for UPSTOX_ACCESS_TOKEN
+    env_token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
+    if env_token:
+        logger.info("Found UPSTOX_ACCESS_TOKEN in .env, connecting to Upstox WebSocket...")
+        streamer.connect_upstox(env_token)
     else:
-        logger.info("No active token found yet. Ready to receive token via UI (/api/connect) or .env...")
+        logger.info("No UPSTOX_ACCESS_TOKEN found in .env. Waiting for access token via UI or .env...")
 
     # Start background broadcaster
     worker_task = asyncio.create_task(broadcast_worker())
@@ -138,7 +117,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Upstox Continuous Market Feed", lifespan=lifespan)
 
-# Allow CORS for React frontend (Vite dev server default: port 5173, 3000, Vercel, etc.)
+# Allow CORS for React frontend (Vite dev server default: port 5173, 3000, etc.)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -150,16 +129,6 @@ app.add_middleware(
 class ConnectRequest(BaseModel):
     access_token: str
     mode: str = "full"
-
-@app.get("/health")
-def health_check():
-    """Liveness probe for cloud deployments (Render, Railway, Fly.io, AWS)."""
-    return {
-        "status": "ok",
-        "service": "upstox-market-streamer",
-        "timestamp": int(time.time() * 1000),
-        "streamer": streamer.get_status()
-    }
 
 @app.get("/api/status")
 def get_status():
@@ -181,7 +150,6 @@ def connect_upstox(req: ConnectRequest):
     res = streamer.connect_upstox(token, mode=req.mode)
     if res.get("status") == "error":
         raise HTTPException(status_code=400, detail=res.get("message"))
-    save_persisted_token(token)
     return res
 
 @app.post("/api/disconnect")
