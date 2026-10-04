@@ -17,6 +17,9 @@ export class UpstoxDirectStreamer {
   private token: string = '';
   public isConnected: boolean = false;
   public connectionError: string = '';
+  private reconnectTimer: any = null;
+  private reconnectAttempts: number = 0;
+  private manualDisconnect: boolean = false;
   
   private feedListeners: Set<UpstoxFeedListener> = new Set();
   private statusListeners: Set<UpstoxStatusListener> = new Set();
@@ -120,6 +123,7 @@ export class UpstoxDirectStreamer {
     }
 
     this.disconnect();
+    this.manualDisconnect = false;
     this.token = token;
     this.connectionError = '';
     this.notifyStatus();
@@ -190,6 +194,11 @@ export class UpstoxDirectStreamer {
       ws.onopen = () => {
         this.isConnected = true;
         this.connectionError = '';
+        this.reconnectAttempts = 0;
+        if (this.reconnectTimer) {
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+        }
         this.notifyStatus();
 
         // Subscribe to all 831 instruments in batches of 100 with 'full' mode (limit is 2,000 instruments)
@@ -241,6 +250,18 @@ export class UpstoxDirectStreamer {
       ws.onclose = () => {
         this.isConnected = false;
         this.notifyStatus();
+
+        if (!this.manualDisconnect && this.token) {
+          const delay = Math.min(30000, 2000 * Math.pow(1.5, this.reconnectAttempts));
+          this.reconnectAttempts++;
+          console.log(`[Streamer] Connection dropped. Auto-reconnecting in ${(delay / 1000).toFixed(1)}s (attempt ${this.reconnectAttempts})...`);
+          if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = setTimeout(() => {
+            if (!this.isConnected && !this.manualDisconnect && this.token) {
+              this.connect(this.token);
+            }
+          }, delay);
+        }
       };
 
       return { status: 'success', message: 'Connected to Live WebSocket Feed!' };
@@ -495,6 +516,12 @@ export class UpstoxDirectStreamer {
   }
 
   public disconnect() {
+    this.manualDisconnect = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempts = 0;
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;

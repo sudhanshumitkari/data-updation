@@ -1,5 +1,8 @@
 # Local environment overrides
+.env
+*.env
 *.env.local
+*.db
 
 # Python
 __pycache__/

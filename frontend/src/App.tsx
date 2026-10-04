@@ -21,6 +21,7 @@ import {
   Wallet,
   User as UserIcon,
   Activity,
+  Settings,
 } from 'lucide-react';
 import type {
   MarketSnapshot,
@@ -99,12 +100,20 @@ const buildInitialSnapshots = (): Map<string, MarketSnapshot> => {
 export const App: React.FC = () => {
   const [endpoints] = useState(getEndpoints);
 
-  // Streaming mode: 'direct' (Browser -> Upstox WebSocket) or 'backend' (C++ DLL -> FastAPI)
-  const [streamMode] = useState<'direct' | 'backend'>(() => {
+  // Streaming mode: 'direct' (Browser -> Upstox WebSocket) or 'backend' (Persistent 24/7 Cloud/Local Server)
+  const [streamMode, setStreamMode] = useState<'direct' | 'backend'>(() => {
     const saved = localStorage.getItem('stream_mode');
     if (saved === 'direct' || saved === 'backend') return saved;
+    const customUrl = localStorage.getItem('backend_url') || (import.meta as any).env?.VITE_BACKEND_URL;
+    if (customUrl && customUrl.trim()) return 'backend';
     return 'direct';
   });
+
+  const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
+  const [settingsUrlInput, setSettingsUrlInput] = useState<string>(() => {
+    return localStorage.getItem('backend_url') || (import.meta as any).env?.VITE_BACKEND_URL || '';
+  });
+  const [settingsModeSelection, setSettingsModeSelection] = useState<'direct' | 'backend'>(streamMode);
 
   // Responsive state
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
@@ -404,11 +413,19 @@ export const App: React.FC = () => {
         if (res.status === 'success') {
           setTokenFeedback({ type: 'success', text: 'Connected to Upstox Live WebSocket Feed!' });
           setStatus(directStreamer.getStatus());
+          // Proactively notify backend if running so it also fetches continuously 24/7!
+          try {
+            fetch(`${endpoints.apiBase}/api/connect`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ access_token: token, mode: 'full' }),
+            }).catch(() => {});
+          } catch {}
         } else {
           setTokenFeedback({ type: 'error', text: res.message });
         }
       } else {
-        // Backend mode (C++ engine)
+        // Backend mode (Persistent Server)
         const res = await fetch(`${endpoints.apiBase}/api/connect`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -948,6 +965,16 @@ export const App: React.FC = () => {
               }
             />
           )}
+
+          {/* Connection & Cloud Settings Button */}
+          <button
+            className="icon-btn"
+            onClick={() => setSettingsModalOpen(true)}
+            title="Connection & Cloud Settings"
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#94a3b8', cursor: 'pointer' }}
+          >
+            <Settings size={15} />
+          </button>
 
           {/* Mobile Menu Hamburger */}
           <button
@@ -1713,10 +1740,121 @@ export const App: React.FC = () => {
           )}
         </div>
         <div className="flex-center gap-2 text-xs text-muted">
-          <span>{streamMode === 'direct' ? 'Direct Upstox WebSocket (Vercel Native)' : 'C++ Backend Engine'}</span>
+          <span>{streamMode === 'direct' ? 'Direct Upstox WebSocket (Browser)' : 'Continuous Cloud Engine'}</span>
           <span>&bull; {isMobile ? 'Mobile' : 'Desktop'}</span>
         </div>
       </footer>
+
+      {/* Cloud & Stream Settings Modal */}
+      {settingsModalOpen && (
+        <div className="modal-backdrop" onClick={() => setSettingsModalOpen(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '460px' }}>
+            <div className="modal-header">
+              <h3>⚙️ Cloud Backend &amp; 24/7 Fetching Settings</h3>
+              <button className="btn-close" onClick={() => setSettingsModalOpen(false)}>&times;</button>
+            </div>
+            <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '13px', color: '#cbd5e1' }}>
+              <div>
+                <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600, color: '#f8fafc' }}>
+                  Streaming Mode:
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsModeSelection('backend')}
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      textAlign: 'left',
+                      border: settingsModeSelection === 'backend' ? '1px solid #3b82f6' : '1px solid #334155',
+                      background: settingsModeSelection === 'backend' ? '#1e3a8a' : '#1e293b',
+                      color: settingsModeSelection === 'backend' ? '#60a5fa' : '#94a3b8',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 600 }}>☁️ 24/7 Cloud Engine</div>
+                    <div style={{ fontSize: '10px', opacity: 0.8, marginTop: '2px' }}>Fetches 24/7 when browser is closed</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsModeSelection('direct')}
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      textAlign: 'left',
+                      border: settingsModeSelection === 'direct' ? '1px solid #3b82f6' : '1px solid #334155',
+                      background: settingsModeSelection === 'direct' ? '#1e3a8a' : '#1e293b',
+                      color: settingsModeSelection === 'direct' ? '#60a5fa' : '#94a3b8',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 600 }}>🌐 Browser Direct Feed</div>
+                    <div style={{ fontSize: '10px', opacity: 0.8, marginTop: '2px' }}>Runs only while browser tab open</div>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600, color: '#f8fafc' }}>
+                  Backend API Server URL:
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. https://your-backend.onrender.com or http://127.0.0.1:8000"
+                  value={settingsUrlInput}
+                  onChange={(e) => setSettingsUrlInput(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    borderRadius: '6px',
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    color: '#f8fafc',
+                    fontSize: '13px',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                <p style={{ margin: '6px 0 0', fontSize: '11px', color: '#64748b', lineHeight: 1.4 }}>
+                  Enter your cloud backend URL (Render, Railway, Cloudflare tunnel, or VPS). Leave empty to use default.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSettingsModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const cleanUrl = settingsUrlInput.trim();
+                    if (cleanUrl) {
+                      localStorage.setItem('backend_url', cleanUrl);
+                    } else {
+                      localStorage.removeItem('backend_url');
+                    }
+                    localStorage.setItem('stream_mode', settingsModeSelection);
+                    setStreamMode(settingsModeSelection);
+                    setSettingsModalOpen(false);
+                    window.location.reload();
+                  }}
+                >
+                  Save &amp; Reconnect
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 15-Level Market Depth Order Book Modal */}
       {selectedDepthSnap && (

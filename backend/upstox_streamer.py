@@ -31,6 +31,8 @@ class UpstoxMarketStreamer:
         self.is_connected: bool = False
         self.connection_error: str = ""
         self.listeners: List[Callable[[List[dict]], None]] = []
+        self._reconnect_enabled: bool = True
+        self._current_mode: str = "full"
 
         # Ticks counter
         self.tick_count = 0
@@ -114,6 +116,8 @@ class UpstoxMarketStreamer:
 
         self.access_token = token
         self.connection_error = ""
+        self._reconnect_enabled = True
+        self._current_mode = mode
 
         # Step 1: Authorize with Upstox API to obtain authorizedRedirectUri
         logger.info("Authorizing market data feed with Upstox API...")
@@ -196,6 +200,11 @@ class UpstoxMarketStreamer:
             def _on_close(ws, close_status_code, close_msg):
                 logger.info(f"Upstox WebSocket closed: code={close_status_code}, msg={close_msg}")
                 self.is_connected = False
+                if self._reconnect_enabled and self.access_token:
+                    logger.info("Upstox connection closed unexpectedly. Scheduling auto-reconnection in 5 seconds...")
+                    reconnect_timer = threading.Timer(5.0, self._reconnect)
+                    reconnect_timer.daemon = True
+                    reconnect_timer.start()
 
             sslopt = {
                 "cert_reqs": ssl.CERT_NONE,
@@ -355,7 +364,13 @@ class UpstoxMarketStreamer:
         except Exception as e:
             logger.error(f"Error handling Upstox Protobuf frame: {e}")
 
+    def _reconnect(self):
+        if self._reconnect_enabled and self.access_token and not self.is_connected:
+            logger.info("Auto-reconnecting to Upstox market stream...")
+            self.connect_upstox(self.access_token, mode=self._current_mode)
+
     def disconnect_upstox(self):
+        self._reconnect_enabled = False
         if self.ws:
             try:
                 self.ws.close()
