@@ -102,14 +102,15 @@ class QuantSystem:
                 await asyncio.sleep(refresh_sec)
                 now = time.time()
                 books = self.data_handler.get_all_order_books()
+                features = dict(self.latest_features)
 
-                if not books or not self.latest_features:
+                if not books or not features:
                     continue
 
                 # 1. Update exits for active signals (targets, stop losses, trailing stop)
                 updated_signals = self.signal_engine.update_exits_and_lifecycle(
                     books=books,
-                    features_map=self.latest_features,
+                    features_map=features,
                     now=now
                 )
 
@@ -127,7 +128,7 @@ class QuantSystem:
                 # 3. Run scanner to find top-N ranked symbols
                 ranked = self.scanner.scan(
                     books=books,
-                    features_map=self.latest_features,
+                    features_map=features,
                     now=now
                 )
                 self.latest_scanner_results = ranked
@@ -136,7 +137,7 @@ class QuantSystem:
                 new_signals = self.signal_engine.evaluate_candidates(
                     ranked_candidates=ranked,
                     books=books,
-                    features_map=self.latest_features,
+                    features_map=features,
                     risk_manager=self.risk_manager,
                     now=now
                 )

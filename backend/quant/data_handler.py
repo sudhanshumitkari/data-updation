@@ -1,5 +1,6 @@
 import time
 import logging
+import threading
 from collections import deque
 from typing import Dict, List, Optional, Tuple, Any, Callable
 from .models import OrderBook, OrderBookLevel, TapeTrade
@@ -21,6 +22,7 @@ class DataHandler:
         self.depth_levels = int(depth_levels if depth_levels is not None else cfg.get("depth_levels", 30))
         self.history_window_sec = float(history_window_sec if history_window_sec is not None else cfg.get("history_window_sec", 600.0))
 
+        self._lock = threading.RLock()
         # In-memory data store per symbol/instrument_key
         self._order_books: Dict[str, OrderBook] = {}
         self._trade_tapes: Dict[str, deque] = {}
@@ -194,7 +196,8 @@ class DataHandler:
             total_buy_qty=tbq,
             total_sell_qty=tsq,
         )
-        self._order_books[instrument_key] = book
+        with self._lock:
+            self._order_books[instrument_key] = book
 
         # Maintain rolling history of book snapshots (5-10 minutes)
         if instrument_key not in self._book_history:
@@ -224,7 +227,8 @@ class DataHandler:
         return (now - last_time) > self.stale_timeout_sec
 
     def get_order_book(self, instrument_key: str) -> Optional[OrderBook]:
-        return self._order_books.get(instrument_key)
+        with self._lock:
+            return self._order_books.get(instrument_key)
 
     def get_tape(self, instrument_key: str, limit: int = 50) -> List[TapeTrade]:
         tape = self._trade_tapes.get(instrument_key)
@@ -234,7 +238,8 @@ class DataHandler:
         return items[-limit:]
 
     def get_all_order_books(self) -> Dict[str, OrderBook]:
-        return self._order_books
+        with self._lock:
+            return dict(self._order_books)
 
     def get_book_history(self, instrument_key: str, window_seconds: float = 300.0) -> List[Tuple[float, OrderBook]]:
         hist_dq = self._book_history.get(instrument_key)

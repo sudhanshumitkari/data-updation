@@ -39,7 +39,7 @@ class Scanner:
         current_time = now if now and now > 0 else time.time()
         scored_candidates: List[ScannerResult] = []
 
-        for key, book in books.items():
+        for key, book in list(books.items()):
             feat = features_map.get(key)
             if not feat or book.ltp <= 0:
                 continue
