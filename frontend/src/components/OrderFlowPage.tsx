@@ -365,7 +365,7 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
                           onClick={() => onSelectDepth(item.instrument_key)}
                         >
                           <Eye size={12} />
-                          <span>Depth</span>
+                          <span>Inspect 15-Lvl Depth</span>
                         </button>
                       </div>
                     </div>
@@ -519,7 +519,7 @@ export const OrderFlowPage: React.FC<OrderFlowPageProps> = ({
                           onClick={() => onSelectDepth(item.instrument_key)}
                         >
                           <Eye size={12} />
-                          <span>Depth</span>
+                          <span>Inspect 15-Lvl Depth</span>
                         </button>
                       </div>
                     </div>

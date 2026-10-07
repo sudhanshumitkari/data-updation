@@ -35,6 +35,7 @@ import rawInstruments from './data/instruments.json';
 import { directStreamer } from './services/upstoxDirect';
 import { PaperTradingPage } from './components/PaperTradingPage';
 import { QuantSignalsTab } from './components/QuantSignalsTab';
+import { OrderFlowPage } from './components/OrderFlowPage';
 import { PaperTradingService } from './services/paperTradingService';
 import { authService } from './services/authService';
 import { AuthPage } from './components/auth/AuthPage';
@@ -110,7 +111,7 @@ export const App: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [viewMode, setViewMode] = useState<'card' | 'table'>(() => (window.innerWidth < 768 ? 'card' : 'table'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'market' | 'signals' | 'trade' | 'account'>('market');
+  const [activeTab, setActiveTab] = useState<'market' | 'orderflow' | 'signals' | 'trade' | 'account'>('market');
   const [currentUser, setCurrentUser] = useState<User | null>(() => authService.getUser());
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
   const [authView, setAuthView] = useState<AuthView>('login');
@@ -267,6 +268,8 @@ export const App: React.FC = () => {
           setAuthView('reset-password');
         } else if (path === '/login') {
           setAuthView('login');
+        } else if (path === '/orderflow') {
+          setActiveTab('orderflow');
         } else if (path === '/signals') {
           setActiveTab('signals');
         } else if (path === '/trade') {
@@ -300,6 +303,7 @@ export const App: React.FC = () => {
       else if (path === '/forgot-password') setAuthView('forgot-password');
       else if (path === '/reset-password') setAuthView('reset-password');
       else if (path === '/login') setAuthView('login');
+      else if (path === '/orderflow') setActiveTab('orderflow');
       else if (path === '/signals') setActiveTab('signals');
       else if (path === '/trade') setActiveTab('trade');
       else if (path === '/account') setActiveTab('account');
@@ -321,7 +325,7 @@ export const App: React.FC = () => {
     return () => unsub();
   }, []);
 
-  const navigateToTab = (tab: 'market' | 'signals' | 'trade' | 'account') => {
+  const navigateToTab = (tab: 'market' | 'orderflow' | 'signals' | 'trade' | 'account') => {
     setActiveTab(tab);
     window.history.pushState({}, '', `/${tab}`);
   };
@@ -744,7 +748,8 @@ export const App: React.FC = () => {
     setCurrentUser(u);
     setPaperAccount(PaperTradingService.getAccount(u.email));
     const target = redirectTo || '/market';
-    if (target.includes('/signals')) setActiveTab('signals');
+    if (target.includes('/orderflow')) setActiveTab('orderflow');
+    else if (target.includes('/signals')) setActiveTab('signals');
     else if (target.includes('/trade')) setActiveTab('trade');
     else if (target.includes('/account')) setActiveTab('account');
     else setActiveTab('market');
@@ -840,12 +845,20 @@ export const App: React.FC = () => {
                 <span>Watchlist</span>
               </button>
               <button
+                className={`page-nav-btn nav-orderflow ${activeTab === 'orderflow' ? 'active' : ''}`}
+                onClick={() => navigateToTab('orderflow')}
+                title="Market Depth Order Flow Predictor & Whale Orders"
+              >
+                <Sparkles size={14} />
+                <span>Order Flow AI</span>
+              </button>
+              <button
                 className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
                 onClick={() => navigateToTab('signals')}
                 title="Classified Upside vs Downside Market Depth Signals"
               >
                 <TrendingUp size={14} />
-                <span>Order Flow Signals</span>
+                <span>Quant Signals</span>
               </button>
               <button
                 className={`page-nav-btn nav-trade ${activeTab === 'trade' ? 'active' : ''}`}
@@ -999,6 +1012,17 @@ export const App: React.FC = () => {
                 >
                   <BarChart3 size={14} />
                   <span>Watchlist</span>
+                </button>
+                <button
+                  className={`page-nav-btn nav-orderflow ${activeTab === 'orderflow' ? 'active' : ''}`}
+                  style={{ flex: '1 1 45%', justifyContent: 'center' }}
+                  onClick={() => {
+                    navigateToTab('orderflow');
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  <Sparkles size={14} />
+                  <span>Order Flow AI</span>
                 </button>
                 <button
                   className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
@@ -1561,6 +1585,31 @@ export const App: React.FC = () => {
       </main>
     </div>
 
+    {/* Market Depth Order Flow Predictor Terminal */}
+    {visitedTabs.has('orderflow') && (
+      <div
+        className="tab-pane-container"
+        style={{
+          display: activeTab === 'orderflow' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
+      >
+        <OrderFlowPage
+          snapshots={snapshots}
+          onSelectDepth={(key) => setSelectedDepthKey(key)}
+          onTradeStock={(key) => {
+            setTradePrefillKey(key);
+            setActiveTab('trade');
+          }}
+          formatINR={formatINR}
+          formatVolume={formatVolume}
+        />
+      </div>
+    )}
+
     {/* 2. Quant Order Book Signals & Scanner Terminal */}
     {visitedTabs.has('signals') && (
       <div
@@ -1652,6 +1701,17 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            className={`tv-dock-btn ${activeTab === 'orderflow' ? 'active' : ''}`}
+            onClick={() => navigateToTab('orderflow')}
+          >
+            <div className="tv-dock-icon-wrapper">
+              <Sparkles size={20} />
+            </div>
+            <span className="tv-dock-label">Order Flow</span>
+            {activeTab === 'orderflow' && <span className="tv-dock-indicator" />}
+          </button>
+          <button
+            type="button"
             className={`tv-dock-btn ${activeTab === 'signals' ? 'active' : ''}`}
             onClick={() => navigateToTab('signals')}
           >
@@ -1697,6 +1757,10 @@ export const App: React.FC = () => {
           ) : activeTab === 'market' ? (
             <>
               Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
+            </>
+          ) : activeTab === 'orderflow' ? (
+            <>
+              Market Depth Order Flow Predictor &bull; Real-Time 15-Level Bid/Ask Wall &amp; Whale Order Analysis
             </>
           ) : activeTab === 'signals' ? (
             <>
