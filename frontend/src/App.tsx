@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
+  Compass,
   Key,
   ChevronUp,
   ChevronDown,
@@ -36,6 +37,8 @@ import { directStreamer } from './services/upstoxDirect';
 import { PaperTradingPage } from './components/PaperTradingPage';
 import { QuantSignalsTab } from './components/QuantSignalsTab';
 import { OrderFlowPage } from './components/OrderFlowPage';
+import { FLOW_FORECAST_ENABLED } from './config/flags';
+import { FlowForecastTab } from './components/FlowForecast/FlowForecastTab';
 import { PaperTradingService } from './services/paperTradingService';
 import { authService } from './services/authService';
 import { AuthPage } from './components/auth/AuthPage';
@@ -111,7 +114,7 @@ export const App: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [viewMode, setViewMode] = useState<'card' | 'table'>(() => (window.innerWidth < 768 ? 'card' : 'table'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'market' | 'orderflow' | 'signals' | 'trade' | 'account'>('market');
+  const [activeTab, setActiveTab] = useState<'market' | 'orderflow' | 'signals' | 'trade' | 'account' | 'flowforecast'>('market');
   const [currentUser, setCurrentUser] = useState<User | null>(() => authService.getUser());
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
   const [authView, setAuthView] = useState<AuthView>('login');
@@ -268,6 +271,8 @@ export const App: React.FC = () => {
           setAuthView('reset-password');
         } else if (path === '/login') {
           setAuthView('login');
+        } else if (FLOW_FORECAST_ENABLED && path === '/flowforecast') {
+          setActiveTab('flowforecast');
         } else if (path === '/orderflow') {
           setActiveTab('orderflow');
         } else if (path === '/signals') {
@@ -303,6 +308,7 @@ export const App: React.FC = () => {
       else if (path === '/forgot-password') setAuthView('forgot-password');
       else if (path === '/reset-password') setAuthView('reset-password');
       else if (path === '/login') setAuthView('login');
+      else if (FLOW_FORECAST_ENABLED && path === '/flowforecast') setActiveTab('flowforecast');
       else if (path === '/orderflow') setActiveTab('orderflow');
       else if (path === '/signals') setActiveTab('signals');
       else if (path === '/trade') setActiveTab('trade');
@@ -325,7 +331,7 @@ export const App: React.FC = () => {
     return () => unsub();
   }, []);
 
-  const navigateToTab = (tab: 'market' | 'orderflow' | 'signals' | 'trade' | 'account') => {
+  const navigateToTab = (tab: 'market' | 'orderflow' | 'signals' | 'trade' | 'account' | 'flowforecast') => {
     setActiveTab(tab);
     window.history.pushState({}, '', `/${tab}`);
   };
@@ -748,7 +754,8 @@ export const App: React.FC = () => {
     setCurrentUser(u);
     setPaperAccount(PaperTradingService.getAccount(u.email));
     const target = redirectTo || '/market';
-    if (target.includes('/orderflow')) setActiveTab('orderflow');
+    if (FLOW_FORECAST_ENABLED && target.includes('/flowforecast')) setActiveTab('flowforecast');
+    else if (target.includes('/orderflow')) setActiveTab('orderflow');
     else if (target.includes('/signals')) setActiveTab('signals');
     else if (target.includes('/trade')) setActiveTab('trade');
     else if (target.includes('/account')) setActiveTab('account');
@@ -852,6 +859,16 @@ export const App: React.FC = () => {
                 <Sparkles size={14} />
                 <span>Order Flow AI</span>
               </button>
+              {FLOW_FORECAST_ENABLED && (
+                <button
+                  className={`page-nav-btn nav-flowforecast ${activeTab === 'flowforecast' ? 'active' : ''}`}
+                  onClick={() => navigateToTab('flowforecast')}
+                  title="Flow Forecast - Microsecond Depth Sweep Simulation & Direction"
+                >
+                  <Compass size={14} />
+                  <span>Flow Forecast</span>
+                </button>
+              )}
               <button
                 className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
                 onClick={() => navigateToTab('signals')}
@@ -1024,6 +1041,19 @@ export const App: React.FC = () => {
                   <Sparkles size={14} />
                   <span>Order Flow AI</span>
                 </button>
+                {FLOW_FORECAST_ENABLED && (
+                  <button
+                    className={`page-nav-btn nav-flowforecast ${activeTab === 'flowforecast' ? 'active' : ''}`}
+                    style={{ flex: '1 1 45%', justifyContent: 'center' }}
+                    onClick={() => {
+                      navigateToTab('flowforecast');
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <Compass size={14} />
+                    <span>Flow Forecast</span>
+                  </button>
+                )}
                 <button
                   className={`page-nav-btn nav-signals ${activeTab === 'signals' ? 'active' : ''}`}
                   style={{ flex: '1 1 45%', justifyContent: 'center' }}
@@ -1585,6 +1615,31 @@ export const App: React.FC = () => {
       </main>
     </div>
 
+    {/* Flow Forecast Terminal */}
+    {FLOW_FORECAST_ENABLED && visitedTabs.has('flowforecast') && (
+      <div
+        className="tab-pane-container"
+        style={{
+          display: activeTab === 'flowforecast' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
+      >
+        <FlowForecastTab
+          snapshots={snapshots}
+          apiBase={endpoints.apiBase}
+          onTradeStock={(key) => {
+            setTradePrefillKey(key);
+            setActiveTab('trade');
+          }}
+          formatINR={formatINR}
+          formatVolume={formatVolume}
+        />
+      </div>
+    )}
+
     {/* Market Depth Order Flow Predictor Terminal */}
     {visitedTabs.has('orderflow') && (
       <div
@@ -1710,6 +1765,19 @@ export const App: React.FC = () => {
             <span className="tv-dock-label">Order Flow</span>
             {activeTab === 'orderflow' && <span className="tv-dock-indicator" />}
           </button>
+          {FLOW_FORECAST_ENABLED && (
+            <button
+              type="button"
+              className={`tv-dock-btn ${activeTab === 'flowforecast' ? 'active' : ''}`}
+              onClick={() => navigateToTab('flowforecast')}
+            >
+              <div className="tv-dock-icon-wrapper">
+                <Compass size={20} />
+              </div>
+              <span className="tv-dock-label">Forecast</span>
+              {activeTab === 'flowforecast' && <span className="tv-dock-indicator" />}
+            </button>
+          )}
           <button
             type="button"
             className={`tv-dock-btn ${activeTab === 'signals' ? 'active' : ''}`}
@@ -1757,6 +1825,10 @@ export const App: React.FC = () => {
           ) : activeTab === 'market' ? (
             <>
               Showing <strong>{displayedList.length}</strong> instruments &bull; Zero-Click Auto-Connect
+            </>
+          ) : activeTab === 'flowforecast' ? (
+            <>
+              Flow Forecast &bull; Real-Time Depth Sweep Simulation &amp; Multi-Horizon Direction Probabilities
             </>
           ) : activeTab === 'orderflow' ? (
             <>

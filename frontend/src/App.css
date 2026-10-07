@@ -1476,6 +1476,13 @@ body {
   box-shadow: 0 0 10px rgba(0, 210, 255, 0.15);
 }
 
+.page-nav-btn.active.nav-flowforecast {
+  background: linear-gradient(135deg, rgba(41, 98, 255, 0.22), rgba(0, 210, 255, 0.18));
+  color: #00d2ff;
+  border-color: rgba(0, 210, 255, 0.45);
+  box-shadow: 0 0 12px rgba(0, 210, 255, 0.2);
+}
+
 .page-nav-btn.active.nav-orderflow {
   background: linear-gradient(135deg, rgba(0, 210, 255, 0.22), rgba(124, 77, 255, 0.18));
   color: #00d2ff;

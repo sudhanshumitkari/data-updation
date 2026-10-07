@@ -21,6 +21,9 @@ from instruments_parser import parse_instruments
 from cpp_bridge import engine
 from upstox_streamer import streamer
 from quant.system import quant_system
+from flow_forecast.config import FLOW_FORECAST_ENABLED
+from flow_forecast.engine import flow_forecast_engine
+from flow_forecast.router import router as flow_forecast_router
 from orders_manager import orders_manager
 
 logger = logging.getLogger("server")
@@ -113,6 +116,8 @@ async def broadcast_worker():
 async def lifespan(app: FastAPI):
     # Register streamer listener
     streamer.add_listener(on_streamer_ticks)
+    if FLOW_FORECAST_ENABLED:
+        streamer.add_listener(flow_forecast_engine.on_ticks)
 
     # Start quant system background analysis
     await quant_system.start()
@@ -530,6 +535,10 @@ def auth_logout_endpoint(authorization: Optional[str] = Header(None)):
         token = authorization[7:].strip()
         auth_manager.revoke_session(token)
     return {"status": "success", "message": "Logged out."}
+
+# Mount isolated Flow Forecast router if enabled
+if FLOW_FORECAST_ENABLED:
+    app.include_router(flow_forecast_router)
 
 # Mount frontend production build if available (SPA routing compatible)
 frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
