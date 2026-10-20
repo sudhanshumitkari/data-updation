@@ -240,7 +240,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           </div>
           <h1 className="auth-brand-title">StockPulse Terminal</h1>
           <p className="auth-brand-subtitle">
-            Real-Time NSE 831 Streamer &bull; Institutional Depth Signals &bull; Virtual Paper Trading
+            Real-Time NSE Streamer &bull; Institutional Depth Signals &bull; Virtual Paper Trading
           </p>
         </div>
 

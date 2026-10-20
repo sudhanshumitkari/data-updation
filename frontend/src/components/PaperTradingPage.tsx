@@ -423,7 +423,7 @@ export const PaperTradingPage: React.FC<PaperTradingPageProps> = ({
           <form onSubmit={handlePlaceOrder} className="order-pad-form">
             {/* Stock Search / Selector */}
             <div className="form-group-field">
-              <label>Select Stock (831 NSE Instruments)</label>
+              <label>Select Stock ({rawInstruments.length} NSE Instruments)</label>
               <div className="stock-selector-container">
                 <div
                   className="stock-select-trigger"

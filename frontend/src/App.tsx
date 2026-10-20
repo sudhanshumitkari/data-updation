@@ -806,7 +806,7 @@ export const App: React.FC = () => {
                 <span>STOCKPULSE</span>
                 <span className="tv-pro-badge">PRO</span>
               </div>
-              <div className="brand-subtitle">TradingView Terminal &bull; NSE 831 &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
+              <div className="brand-subtitle">TradingView Terminal &bull; NSE {rawInstruments.length} &bull; {streamMode === 'direct' ? 'Direct WebSocket' : 'C++ Engine'}</div>
             </div>
           </div>
 
@@ -846,7 +846,7 @@ export const App: React.FC = () => {
               <button
                 className={`page-nav-btn ${activeTab === 'market' ? 'active' : ''}`}
                 onClick={() => navigateToTab('market')}
-                title="All 831 Instruments Watchlist"
+                title={`All ${rawInstruments.length} Instruments Watchlist`}
               >
                 <BarChart3 size={14} />
                 <span>Watchlist</span>
@@ -1230,7 +1230,7 @@ export const App: React.FC = () => {
           <Search size={15} className="text-muted shrink-0" />
           <input
             type="text"
-            placeholder="Search 831 instruments (e.g. RELIANCE, HDFCBANK)..."
+            placeholder={`Search ${rawInstruments.length} instruments (e.g. RELIANCE, HDFCBANK)...`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -1820,7 +1820,7 @@ export const App: React.FC = () => {
         <div className="text-muted text-xs">
           {!currentUser ? (
             <>
-              StockPulse Real-Time Terminal &bull; Sign in with Google Gmail to unlock live continuous 831 NSE feed
+              StockPulse Real-Time Terminal &bull; Sign in with Google Gmail to unlock live continuous {rawInstruments.length} NSE feed
             </>
           ) : activeTab === 'market' ? (
             <>

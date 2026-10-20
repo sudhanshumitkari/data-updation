@@ -4984,5 +4984,149 @@
     "symbol": "DOLPHIN",
     "name": "DOLPHIN (NSE)",
     "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE414G01012",
+    "symbol": "MUTHOOTFIN",
+    "name": "MUTHOOTFIN (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE214T01019",
+    "symbol": "LTM",
+    "name": "LTM (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE356A01018",
+    "symbol": "MPHASIS",
+    "name": "MPHASIS (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE881D01027",
+    "symbol": "OFSS",
+    "name": "OFSS (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE935N01020",
+    "symbol": "DIXON",
+    "name": "DIXON (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE917I01010",
+    "symbol": "BAJAJ-AUTO",
+    "name": "BAJAJ-AUTO (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE158A01026",
+    "symbol": "HEROMOTOCO",
+    "name": "HEROMOTOCO (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE494B01023",
+    "symbol": "TVSMOTOR",
+    "name": "TVSMOTOR (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE323A01026",
+    "symbol": "BOSCHLTD",
+    "name": "BOSCHLTD (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE405E01023",
+    "symbol": "UNOMINDA",
+    "name": "UNOMINDA (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE002S01010",
+    "symbol": "MGL",
+    "name": "MGL (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE540L01014",
+    "symbol": "ALKEM",
+    "name": "ALKEM (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE437A01024",
+    "symbol": "APOLLOHOSP",
+    "name": "APOLLOHOSP (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE481G01011",
+    "symbol": "ULTRACEMCO",
+    "name": "ULTRACEMCO (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE012A01025",
+    "symbol": "ACC",
+    "name": "ACC (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE117A01022",
+    "symbol": "ABB",
+    "name": "ABB (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE003A01024",
+    "symbol": "SIEMENS",
+    "name": "SIEMENS (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE298A01020",
+    "symbol": "CUMMINSIND",
+    "name": "CUMMINSIND (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE216A01030",
+    "symbol": "BRITANNIA",
+    "name": "BRITANNIA (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE192R01011",
+    "symbol": "DMART",
+    "name": "DMART (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE259A01022",
+    "symbol": "COLPAL",
+    "name": "COLPAL (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE646L01027",
+    "symbol": "INDIGO",
+    "name": "INDIGO (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE603J01030",
+    "symbol": "PIIND",
+    "name": "PIIND (NSE)",
+    "exchange": "NSE"
+  },
+  {
+    "instrument_key": "NSE_EQ|INE647A01010",
+    "symbol": "SRF",
+    "name": "SRF (NSE)",
+    "exchange": "NSE"
   }
 ]
