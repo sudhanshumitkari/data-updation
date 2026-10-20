@@ -271,7 +271,7 @@ export const App: React.FC = () => {
           setAuthView('reset-password');
         } else if (path === '/login') {
           setAuthView('login');
-        } else if (FLOW_FORECAST_ENABLED && path === '/flowforecast') {
+        } else if (path === '/flowforecast' || path === '/forecast') {
           setActiveTab('flowforecast');
         } else if (path === '/orderflow') {
           setActiveTab('orderflow');
@@ -308,7 +308,7 @@ export const App: React.FC = () => {
       else if (path === '/forgot-password') setAuthView('forgot-password');
       else if (path === '/reset-password') setAuthView('reset-password');
       else if (path === '/login') setAuthView('login');
-      else if (FLOW_FORECAST_ENABLED && path === '/flowforecast') setActiveTab('flowforecast');
+      else if (path === '/flowforecast' || path === '/forecast') setActiveTab('flowforecast');
       else if (path === '/orderflow') setActiveTab('orderflow');
       else if (path === '/signals') setActiveTab('signals');
       else if (path === '/trade') setActiveTab('trade');

@@ -1,5 +1,20 @@
 [
   {
+    "id": "ord-1791355347091-283j8",
+    "instrument_key": "NSE_EQ|INE420C01059",
+    "symbol": "PAISALO",
+    "side": "BUY",
+    "order_type": "LIMIT",
+    "quantity": 2500,
+    "entry_price": 84,
+    "target_price": 84.24,
+    "created_at": 1791355347091,
+    "status": "PENDING",
+    "user_email": "workforfinance2@gmail.com",
+    "user_name": "WorkforFInance",
+    "user_picture": "https://lh3.googleusercontent.com/a/ACg8ocKicTGSzhKbDBUiu8EtmsHLr8051onwY31IiPD_bS2qk3T9pAk=s96-c"
+  },
+  {
     "id": "ord-1791037084370-kajz7",
     "instrument_key": "NSE_EQ|INE351F01018",
     "symbol": "JPPOWER",
@@ -9,10 +24,14 @@
     "entry_price": 14.8,
     "target_price": 15,
     "created_at": 1791037084370,
-    "status": "OPEN",
+    "status": "CLOSED",
     "user_email": "workforfinance2@gmail.com",
     "user_name": "WorkforFInance",
-    "user_picture": "https://lh3.googleusercontent.com/a/ACg8ocKicTGSzhKbDBUiu8EtmsHLr8051onwY31IiPD_bS2qk3T9pAk=s96-c"
+    "user_picture": "https://lh3.googleusercontent.com/a/ACg8ocKicTGSzhKbDBUiu8EtmsHLr8051onwY31IiPD_bS2qk3T9pAk=s96-c",
+    "exit_price": 14.85,
+    "exit_reason": "MANUAL_EXIT",
+    "closed_at": 1791355309552,
+    "pnl": 600.0
   },
   {
     "id": "ord-1790752103290-x1nq2",
