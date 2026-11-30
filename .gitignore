@@ -1,7 +1,10 @@
 # Local environment overrides
 .env
+.env.*
+!.env.example
 *.env
-*.env.local
+*.env.*
+!*.env.example
 *.db
 
 # Python

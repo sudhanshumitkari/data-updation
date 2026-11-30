@@ -1,10 +1,10 @@
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import type { PaperOrder, PaperTradingAccount } from '../types/trading';
 
-const ACCESS_KEY_ID = (import.meta as any).env?.VITE_AWS_ACCESS_KEY_ID || 'AKIAT7JJURFLVR6RB54G';
-const SECRET_ACCESS_KEY = (import.meta as any).env?.VITE_AWS_SECRET_ACCESS_KEY || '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';
+const ACCESS_KEY_ID = (import.meta as any).env?.VITE_AWS_ACCESS_KEY_ID || '';
+const SECRET_ACCESS_KEY = (import.meta as any).env?.VITE_AWS_SECRET_ACCESS_KEY || '';
 const REGION = (import.meta as any).env?.VITE_AWS_REGION || 'ap-south-1';
-const BUCKET = (import.meta as any).env?.VITE_AWS_S3_BUCKET || 'paper-trading-app';
+const BUCKET = (import.meta as any).env?.VITE_AWS_S3_BUCKET || '';
 
 class AwsS3Service {
   private client: S3Client | null = null;
